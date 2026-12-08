@@ -1,0 +1,167 @@
+interface IconProps {
+  size?: number;
+  className?: string;
+}
+
+const common = (size: number) => ({
+  width: size,
+  height: size,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.6,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+});
+
+export const IconPlay = ({ size = 18, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const IconPause = ({ size = 18, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <rect x="7" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none" />
+    <rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const IconPrev = ({ size = 18, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M18 6v12L9 12z" fill="currentColor" stroke="none" />
+    <path d="M6 5v14" />
+  </svg>
+);
+
+export const IconNext = ({ size = 18, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M6 6v12l9-6z" fill="currentColor" stroke="none" />
+    <path d="M18 5v14" />
+  </svg>
+);
+
+export const IconSearch = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4 4" />
+  </svg>
+);
+
+export const IconLogout = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+    <path d="M10 8l-4 4 4 4" />
+    <path d="M6 12h10" />
+  </svg>
+);
+
+export const IconMusic = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M9 18V5l11-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="17" cy="16" r="3" />
+  </svg>
+);
+
+export const IconVideo = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <rect x="3" y="6" width="13" height="12" rx="2" />
+    <path d="m16 10 5-3v10l-5-3z" />
+  </svg>
+);
+
+export const IconPhoto = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <circle cx="8.5" cy="9.5" r="1.6" />
+    <path d="m4 17 5-5 4 4 3-3 4 4" />
+  </svg>
+);
+
+export const IconUser = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <circle cx="12" cy="8" r="3.5" />
+    <path d="M5 20c1.4-3.4 4-5 7-5s5.6 1.6 7 5" />
+  </svg>
+);
+
+export const IconUsers = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <circle cx="9" cy="8.5" r="3" />
+    <path d="M3.5 19c1.1-2.8 3.1-4.2 5.5-4.2s4.4 1.4 5.5 4.2" />
+    <path d="M16 5.9a3 3 0 0 1 0 5.2" />
+    <path d="M17.5 15.2c1.6.5 2.7 1.8 3.4 3.8" />
+  </svg>
+);
+
+export const IconDisc = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="3.2" />
+    <circle cx="12" cy="12" r="0.8" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const IconLayers = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="m12 3 9 5-9 5-9-5z" />
+    <path d="m3 13 9 5 9-5" />
+    <path d="m3 17.5 9 5 9-5" opacity="0.5" />
+  </svg>
+);
+
+export const IconTag = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M3 12V4h8l9 9-8 8z" />
+    <circle cx="7.5" cy="7.5" r="1.2" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+export const IconClose = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="m6 6 12 12M18 6 6 18" />
+  </svg>
+);
+
+export const IconChevron = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+);
+
+export const IconCheck = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="m5 12.5 4.5 4.5L19 7" />
+  </svg>
+);
+
+export const IconPlus = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+export const IconPencil = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" />
+    <path d="m13.5 6.5 3 3" />
+  </svg>
+);
+
+export const IconTrash = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M4 7h16" />
+    <path d="M9 7V5h6v2" />
+    <path d="M6 7l1 13h10l1-13" />
+    <path d="M10 11v5M14 11v5" />
+  </svg>
+);
+
+export const IconShield = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M12 3 5 6v5c0 4.2 2.8 7.6 7 10 4.2-2.4 7-5.8 7-10V6z" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);

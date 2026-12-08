@@ -1,0 +1,326 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api, type PlaylistDraft } from '../api';
+import { useAuth } from '../auth';
+import { Cover } from '../components/Cover';
+import { IconPencil, IconPlay, IconPlus, IconSearch, IconTrash } from '../components/Icons';
+import { Modal } from '../components/Modal';
+import { PlaylistForm } from '../components/PlaylistForm';
+import { TrackRow } from '../components/TrackRow';
+import { formatLongDuration, formatTrackCount } from '../lib/format';
+import { useLibrary } from '../library';
+import { usePlayer } from '../player';
+import type { Playlist, Track } from '../types';
+
+export function PlaylistPage() {
+  const { id } = useParams();
+  const { token, user } = useAuth();
+  const library = useLibrary();
+  const { trackById } = library;
+  const { play } = usePlayer();
+  const navigate = useNavigate();
+
+  const [playlists, setPlaylists] = useState<Playlist[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const refresh = useCallback(async () => {
+    if (!token) return;
+    try {
+      setPlaylists(await api.getPlaylists(token));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not load the playlist.');
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const playlist = playlists?.find((candidate) => candidate.id === Number(id));
+
+  const replace = (updated: Playlist) => {
+    setPlaylists((current) =>
+      current?.map((candidate) => (candidate.id === updated.id ? updated : candidate)) ?? [updated],
+    );
+  };
+
+  const trackList = useMemo(
+    () =>
+      (playlist?.trackIds ?? [])
+        .map((trackId) => trackById.get(trackId))
+        .filter((track): track is Track => Boolean(track)),
+    [playlist, trackById],
+  );
+
+  if (error) {
+    return (
+      <div className="empty-page">
+        <p className="eyebrow">Unavailable</p>
+        <h1 className="page-title">{error}</h1>
+        <Link className="btn" to="/playlists">
+          Back to playlists
+        </Link>
+      </div>
+    );
+  }
+
+  if (playlists === null) {
+    return <p className="muted">Loading playlist…</p>;
+  }
+
+  if (!playlist) {
+    return (
+      <div className="empty-page">
+        <p className="eyebrow">Not found</p>
+        <h1 className="page-title">This playlist is not on your shelf</h1>
+        <Link className="btn" to="/playlists">
+          Back to playlists
+        </Link>
+      </div>
+    );
+  }
+
+  const queue = trackList.map((track) => track.id);
+  const total = trackList.reduce((sum, track) => sum + track.duration, 0);
+
+  const removeTrack = async (trackId: number) => {
+    if (!token) return;
+    try {
+      replace(await api.removeTrackFromPlaylist(token, playlist.id, trackId));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update the playlist.');
+    }
+  };
+
+  const addTrack = async (trackId: number) => {
+    if (!token) return;
+    replace(await api.addTrackToPlaylist(token, playlist.id, trackId));
+  };
+
+  const rename = async (draft: PlaylistDraft) => {
+    if (!token) return;
+    replace(await api.updatePlaylist(token, playlist.id, draft));
+    setEditing(false);
+  };
+
+  const remove = async () => {
+    if (!token) return;
+    setBusy(true);
+    try {
+      await api.deletePlaylist(token, playlist.id);
+      navigate('/playlists', { replace: true });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not delete the playlist.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Link className="back-link" to="/playlists">
+        ← All playlists
+      </Link>
+
+      <div className="detail-head">
+        <Cover title={playlist.title} seed={`playlist-${playlist.id}`} size="xl" />
+        <div className="detail-info">
+          <p className="eyebrow">
+            Playlist{playlist.isDefault ? ' · default' : ''} · {user?.username}
+          </p>
+          <h1 className="detail-title">{playlist.title}</h1>
+          <p className="detail-desc">{playlist.description || 'A personal sequence.'}</p>
+          <p className="detail-meta">
+            {formatTrackCount(trackList.length)} · {formatLongDuration(total)}
+          </p>
+          <div className="detail-actions">
+            <button
+              className="btn btn-primary"
+              onClick={() => queue[0] && play(queue[0], queue)}
+              disabled={!queue.length}
+            >
+              <IconPlay size={16} />
+              Play all
+            </button>
+            <button className="btn" onClick={() => setAdding(true)}>
+              <IconPlus size={15} />
+              Add tracks
+            </button>
+            {!playlist.isDefault && (
+              <>
+                <button className="btn" onClick={() => setEditing(true)}>
+                  <IconPencil size={14} />
+                  Edit
+                </button>
+                <button className="btn btn-danger" onClick={() => setDeleting(true)}>
+                  <IconTrash size={14} />
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {trackList.length === 0 ? (
+        <div className="playlist-empty">
+          <p className="muted">Nothing here yet. Add a few tracks and they will stay in order.</p>
+          <button className="btn" onClick={() => setAdding(true)}>
+            <IconPlus size={15} />
+            Add tracks
+          </button>
+        </div>
+      ) : (
+        <div className="track-list">
+          <div className="track-list-head has-remove">
+            <span>Title</span>
+            <span>Album</span>
+            <span>Genre</span>
+            <span className="right">Time</span>
+            <span />
+          </div>
+          {trackList.map((track) => (
+            <TrackRow
+              key={track.id}
+              track={track}
+              queue={queue}
+              onRemove={() => removeTrack(track.id)}
+            />
+          ))}
+        </div>
+      )}
+
+      {adding && (
+        <AddTracksModal
+          playlist={playlist}
+          library={library}
+          onAdd={addTrack}
+          onClose={() => setAdding(false)}
+        />
+      )}
+
+      {editing && (
+        <PlaylistForm
+          eyebrow="Rename"
+          title="Edit playlist"
+          submitLabel="Save changes"
+          initial={{ title: playlist.title, description: playlist.description }}
+          onClose={() => setEditing(false)}
+          onSubmit={rename}
+        />
+      )}
+
+      {deleting && (
+        <Modal
+          eyebrow="Delete"
+          title={`Delete “${playlist.title}”?`}
+          onClose={() => setDeleting(false)}
+          footer={
+            <>
+              <button className="btn btn-danger" onClick={remove} disabled={busy}>
+                {busy ? 'Deleting…' : 'Delete playlist'}
+              </button>
+              <button className="btn btn-quiet" onClick={() => setDeleting(false)} disabled={busy}>
+                Keep it
+              </button>
+            </>
+          }
+        >
+          <p className="muted">
+            The tracks stay in the library — only this playlist and its order are removed.
+          </p>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+interface AddTracksModalProps {
+  playlist: Playlist;
+  library: ReturnType<typeof useLibrary>;
+  onAdd: (trackId: number) => Promise<void>;
+  onClose: () => void;
+}
+
+function AddTracksModal({ playlist, library, onAdd, onClose }: AddTracksModalProps) {
+  const { tracks, albumForTrack, getBands } = library;
+  const [query, setQuery] = useState('');
+  const [added, setAdded] = useState<number[]>(playlist.trackIds);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const term = query.trim().toLowerCase();
+  const filtered = tracks.filter((track) => {
+    if (!term) return true;
+    const artists = getBands(track)
+      .map((band) => band.name)
+      .join(' ');
+    return `${track.title} ${artists}`.toLowerCase().includes(term);
+  });
+
+  const add = async (trackId: number) => {
+    setBusyId(trackId);
+    setError(null);
+    try {
+      await onAdd(trackId);
+      setAdded((current) => [...current, trackId]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not add the track.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <Modal title="Add tracks" eyebrow={`To ${playlist.title}`} onClose={onClose} wide>
+      <label className="search pick-search">
+        <IconSearch />
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search by title or artist"
+          aria-label="Search tracks"
+          autoFocus
+        />
+      </label>
+
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className="pick-list">
+        {filtered.map((track) => {
+          const album = albumForTrack(track.id);
+          const isAdded = added.includes(track.id);
+          return (
+            <div key={track.id} className="pick-row">
+              <Cover title={album?.title ?? track.title} seed={`album-${album?.id ?? track.id}`} size="sm" />
+              <div className="pick-text">
+                <p className="pick-title">{track.title}</p>
+                <p className="pick-meta">
+                  {getBands(track)
+                    .map((band) => band.name)
+                    .join(', ')}
+                  {album ? ` · ${album.title}` : ''}
+                </p>
+              </div>
+              <button
+                className={`pick-add${isAdded ? ' is-added' : ''}`}
+                onClick={() => add(track.id)}
+                disabled={isAdded || busyId === track.id}
+              >
+                {isAdded ? 'Added' : busyId === track.id ? 'Adding…' : 'Add'}
+              </button>
+            </div>
+          );
+        })}
+        {filtered.length === 0 && <p className="muted pick-none">No tracks match “{query}”.</p>}
+      </div>
+    </Modal>
+  );
+}

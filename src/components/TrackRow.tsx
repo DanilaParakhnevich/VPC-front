@@ -1,0 +1,98 @@
+import { Link } from 'react-router-dom';
+import { formatDuration } from '../lib/format';
+import { useLibrary } from '../library';
+import { usePlayer } from '../player';
+import type { Track } from '../types';
+import { Cover } from './Cover';
+import { IconClose, IconPause, IconPlay } from './Icons';
+
+interface TrackRowProps {
+  track: Track;
+  queue?: number[];
+  hideAlbum?: boolean;
+  onRemove?: () => void;
+}
+
+export function TrackRow({ track, queue, hideAlbum = false, onRemove }: TrackRowProps) {
+  const { getBands, getGenres, albumForTrack } = useLibrary();
+  const { current, playing, play, toggle } = usePlayer();
+
+  const bands = getBands(track);
+  const genres = getGenres(track.genreIds);
+  const album = albumForTrack(track.id);
+  const active = current?.id === track.id;
+  const rowQueue = queue && queue.length > 0 ? queue : [track.id];
+
+  const handlePlay = () => {
+    if (active) toggle();
+    else play(track.id, rowQueue);
+  };
+
+  return (
+    <div
+      className={`track-row${hideAlbum ? ' no-album' : ''}${onRemove ? ' has-remove' : ''}${active ? ' is-active' : ''}`}
+    >
+      <div className="track-main">
+        <button
+          type="button"
+          className="track-play"
+          onClick={handlePlay}
+          aria-label={active && playing ? `Pause ${track.title}` : `Play ${track.title}`}
+        >
+          <Cover title={album?.title ?? track.title} seed={`album-${album?.id ?? track.id}`} size="sm" />
+          <span className="track-play-overlay">
+            {active && playing ? <IconPause size={14} /> : <IconPlay size={14} />}
+          </span>
+        </button>
+        <div className="track-titles">
+          <div className="track-title">
+            {active && (
+              <span className={`eq${playing ? ' is-playing' : ''}`} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
+            {track.title}
+          </div>
+          <div className="track-artist">
+            {bands.map((band, position) => (
+              <span key={band.id}>
+                {position > 0 && ', '}
+                <Link to={`/artists/${band.id}`}>{band.name}</Link>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {!hideAlbum && (
+        <div className="track-album-cell">
+          {album ? <Link to={`/albums/${album.id}`}>{album.title}</Link> : <span className="muted">—</span>}
+        </div>
+      )}
+
+      <div className="track-genres">
+        {genres.map((genre) => (
+          <Link key={genre.id} to={`/?genre=${genre.id}`} className="pill pill-link">
+            {genre.title}
+          </Link>
+        ))}
+      </div>
+
+      <span className="track-time">{formatDuration(track.duration)}</span>
+
+      {onRemove && (
+        <button
+          type="button"
+          className="track-remove"
+          onClick={onRemove}
+          aria-label={`Remove ${track.title} from playlist`}
+          title="Remove from playlist"
+        >
+          <IconClose size={13} />
+        </button>
+      )}
+    </div>
+  );
+}
