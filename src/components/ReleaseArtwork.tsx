@@ -97,6 +97,11 @@ function ArtworkViewer({
       }}
       onPointerMove={move}
       onPointerLeave={resetPosition}
+      onClick={(event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('.artwork-picture, .artwork-toolbar')) {
+          onClose();
+        }
+      }}
     >
       <div className="artwork-ambient" aria-hidden="true">
         <Cover title={title} seed={seed} imageUrl={imageUrl} size="fluid" />

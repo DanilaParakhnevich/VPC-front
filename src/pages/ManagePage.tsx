@@ -18,6 +18,7 @@ import { PageHead } from '../components/PageHead';
 import { Select } from '../components/Select';
 import { collectionTypeLabel, collectionTypeShort } from '../lib/collections';
 import { formatDate, formatDuration } from '../lib/format';
+import { buildSubtitleVtt, hasTimedText, probeMediaDuration } from '../lib/subtitles';
 import { useLibrary } from '../library';
 import type { Band, Collection, CollectionType, Genre, Musician, Track } from '../types';
 
@@ -816,7 +817,7 @@ function TrackForm({
                   ? initial.trackPathId
                     ? 'Media is attached. Choose a file only to replace it.'
                     : 'No media attached yet. Choose a file to add playback.'
-                  : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. The gateway reads the duration.'}
+                  : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM.'}
             </span>
           </div>
           <div className="field">
@@ -911,6 +912,7 @@ function ReleaseForm({
   const [trackBandId, setTrackBandId] = useState(String(bands[0]?.id ?? ''));
   const [trackGenreIds, setTrackGenreIds] = useState<number[]>([]);
   const [trackAudio, setTrackAudio] = useState<File | null>(null);
+  const [trackText, setTrackText] = useState('');
   const [fileKey, setFileKey] = useState(0);
   const [addingTrack, setAddingTrack] = useState(false);
   const [addProgress, setAddProgress] = useState<number | null>(null);
@@ -970,6 +972,14 @@ function ReleaseForm({
     setTrackNotice(null);
     setAddProgress(0);
     try {
+      let subtitleFile: File | null = null;
+      const lyricText = trackText.trim();
+      if (lyricText) {
+        const duration = hasTimedText(lyricText) ? null : await probeMediaDuration(trackAudio);
+        const vtt = buildSubtitleVtt(lyricText, duration);
+        if (!vtt) throw new Error('The lyrics text is empty.');
+        subtitleFile = new File([vtt], 'lyrics.vtt', { type: 'text/vtt' });
+      }
       const savedId = releaseId ?? (await ensureRelease(draftFor(trackIds), undefined));
       if (!releaseId) setReleaseId(savedId);
       const createdTitle = trackTitle.trim();
@@ -979,7 +989,7 @@ function ReleaseForm({
         genreIds: trackGenreIds,
         collectionId: savedId,
         audioFile: trackAudio,
-        subtitleFile: null,
+        subtitleFile,
         removeSubtitles: false,
         onProgress: (fraction) => setAddProgress(fraction),
       });
@@ -987,6 +997,7 @@ function ReleaseForm({
       setTrackIds(nextIds);
       setTrackTitle('');
       setTrackAudio(null);
+      setTrackText('');
       setTrackGenreIds([]);
       setFileKey((key) => key + 1);
       setTrackNotice(`Added “${createdTitle}” to this release.`);
@@ -1115,9 +1126,25 @@ function ReleaseForm({
                 <span className="hint">
                   {trackAudio
                     ? `Selected: ${trackAudio.name}`
-                    : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. The gateway reads the duration.'}
+                    : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM.'}
                 </span>
               </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="release-track-text">Lyrics / subtitles text (optional)</label>
+              <textarea
+                id="release-track-text"
+                className="textarea"
+                rows={4}
+                value={trackText}
+                onChange={(event) => setTrackText(event.target.value)}
+                placeholder={'Song text, WebVTT or LRC, e.g. [00:12.50] first line'}
+              />
+              <span className="hint">
+                Plain lines are spread evenly across the uploaded track. WebVTT and LRC keep their
+                own timings.
+              </span>
             </div>
 
             <div className="field">

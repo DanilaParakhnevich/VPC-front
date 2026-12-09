@@ -4,6 +4,7 @@ import { collectionTypeLabel } from '../lib/collections';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
+import { SubtitlesBeatBars } from './Visualizer';
 import {
   IconClose,
   IconCollapse,
@@ -18,7 +19,7 @@ interface SubtitlesPanelProps {
 }
 
 export function SubtitlesPanel({ open, onClose }: SubtitlesPanelProps) {
-  const { current, cues, progress, playing, seek, toggle } = usePlayer();
+  const { current, cues, progress, playing, seek, toggle, analyser } = usePlayer();
   const { getBands, albumForTrack } = useLibrary();
   const { reducedMotion } = useAppearance();
   const [full, setFull] = useState(false);
@@ -51,6 +52,7 @@ export function SubtitlesPanel({ open, onClose }: SubtitlesPanelProps) {
 
   return (
     <aside className={`subtitles-panel${full ? ' is-full' : ''}`} aria-label="Subtitles">
+      <SubtitlesBeatBars analyser={analyser} active={playing && !reducedMotion} />
       <header className="subtitles-head">
         <div className="subtitles-heading">
           <p className="eyebrow">Subtitles</p>

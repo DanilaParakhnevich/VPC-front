@@ -38,6 +38,10 @@ export interface TrackDraft {
   collectionId: number | null;
   audioFile?: File | null;
   subtitleFile?: File | null;
+  /** Pre-converted WebVTT; null means "no subtitles", undefined falls back to subtitleFile. */
+  subtitleText?: string | null;
+  /** Client-probed duration in seconds; skips the server-side ffprobe round trip. */
+  durationSeconds?: number | null;
   removeSubtitles?: boolean;
   trackPathId?: string | null;
   subtitlePathId?: string | null;
@@ -562,12 +566,19 @@ export const api = {
     };
 
     let subtitleText: string | null = null;
-    if (draft.subtitleFile) {
+    if (draft.subtitleText !== undefined) {
+      subtitleText = draft.subtitleText;
+      if (subtitleText !== null && !subtitleText.trimStart().startsWith('WEBVTT')) {
+        throw new Error('Subtitles must be WebVTT text.');
+      }
+    } else if (draft.subtitleFile) {
       subtitleText = await draft.subtitleFile.text();
       if (!subtitleText.trimStart().startsWith('WEBVTT')) {
         throw new Error('Subtitles must be a WebVTT (.vtt) file.');
       }
     }
+    const duration =
+      draft.durationSeconds && draft.durationSeconds > 0 ? Math.round(draft.durationSeconds) : undefined;
 
     if (id) {
       const mediaChanged = Boolean(draft.audioFile) || subtitleText !== null || Boolean(draft.removeSubtitles);
@@ -609,7 +620,7 @@ export const api = {
         await request(`/api/tracks/${id}/media`, {
           method: 'PUT',
           token,
-          body: { audioKey, subtitleKey },
+          body: { audioKey, subtitleKey, ...(duration ? { duration } : {}) },
         });
       }
       await request(`/api/tracks/${id}`, { method: 'PUT', token, body });
@@ -650,7 +661,7 @@ export const api = {
       await request(`/api/tracks/${trackId}/media`, {
         method: 'PUT',
         token,
-        body: { audioKey: uploads.audioKey, subtitleKey },
+        body: { audioKey: uploads.audioKey, subtitleKey, ...(duration ? { duration } : {}) },
       });
     } catch (cause) {
       await request(`/api/tracks/${trackId}`, { method: 'DELETE', token }).catch(() => undefined);

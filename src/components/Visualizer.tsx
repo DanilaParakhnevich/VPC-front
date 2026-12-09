@@ -7,6 +7,7 @@ interface BeatProps {
 }
 
 const SIDE_BARS = 11;
+const SUBTITLE_BARS = 28;
 
 function paintColumn(bars: Array<HTMLSpanElement | null>, bands: number[], now: number, reverse: boolean) {
   const count = bars.length;
@@ -18,6 +19,36 @@ function paintColumn(bars: Array<HTMLSpanElement | null>, bands: number[], now: 
     const scale = 0.05 + value * 0.95 * sway;
     bar.style.transform = `scaleY(${scale.toFixed(3)})`;
   }
+}
+
+export function SubtitlesBeatBars({ analyser, active }: BeatProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barsRef = useRef<Array<HTMLSpanElement | null>>([]);
+
+  useBeatFrame(analyser, active, SUBTITLE_BARS, (bands, level, now) => {
+    rootRef.current?.style.setProperty('--beatsub', level.toFixed(3));
+    for (let index = 0; index < barsRef.current.length; index += 1) {
+      const bar = barsRef.current[index];
+      if (!bar) continue;
+      const value = bands[index] ?? 0;
+      const sway = 0.9 + 0.1 * Math.sin(now / 260 + index * 0.7);
+      const scale = 0.04 + value * 0.96 * sway;
+      bar.style.transform = `scaleY(${scale.toFixed(3)})`;
+    }
+  });
+
+  return (
+    <div className="subtitles-beat" ref={rootRef} aria-hidden="true">
+      {Array.from({ length: SUBTITLE_BARS }, (_, index) => (
+        <span
+          key={index}
+          ref={(element) => {
+            barsRef.current[index] = element;
+          }}
+        />
+      ))}
+    </div>
+  );
 }
 
 export function ArtworkBeatBars({ analyser, active }: BeatProps) {
