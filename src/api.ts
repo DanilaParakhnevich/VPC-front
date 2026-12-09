@@ -2,21 +2,34 @@ import type {
   Band,
   Collection,
   CollectionType,
+  Episode,
   Genre,
   LibraryData,
+  Movie,
   Musician,
+  Photo,
+  PhotoAlbum,
   PlaybackState,
   Playlist,
+  Rating,
+  RatingTarget,
   RepeatMode,
   Role,
+  Season,
+  Series,
   Session,
+  SeasonSummary,
   Track,
   User,
+  Voiceover,
 } from './types';
 
 const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://100.99.140.75:8080').replace(/\/$/, '');
 const SESSION_KEY = 'vpc.session';
 const REQUEST_TIMEOUT = 20_000;
+const SLOW_TIMEOUT = 75_000;
+const ASR_JOB_TIMEOUT = 2 * 60 * 60 * 1000;
+const ASR_UPLOAD_TIMEOUT = 10 * 60 * 1000;
 export const UNAUTHORIZED_EVENT = 'vpc:unauthorized';
 
 export class ApiError extends Error {
@@ -103,10 +116,100 @@ export interface ProfilePatch {
   avatarUrl?: string;
 }
 
+export interface MovieDraft {
+  title: string;
+  description: string;
+  releaseYear: number | null;
+  posterUrl: string;
+  backdropUrl: string;
+  videoFile?: File | null;
+  subtitleFile?: File | null;
+  removeSubtitles?: boolean;
+  onProgress?: (fraction: number) => void;
+}
+
+export interface SeriesDraft {
+  title: string;
+  description: string;
+  startYear: number | null;
+  endYear: number | null;
+  posterUrl: string;
+  backdropUrl: string;
+}
+
+export interface SeasonDraft {
+  seriesId: number;
+  number: number;
+  title: string;
+  posterUrl: string;
+}
+
+export interface EpisodeDraft {
+  seasonId: number;
+  number: number;
+  title: string;
+  description: string;
+  videoFile?: File | null;
+  subtitleFile?: File | null;
+  onProgress?: (fraction: number) => void;
+}
+
+export interface VoiceoverDraft {
+  movieId?: number;
+  episodeId?: number;
+  name: string;
+  language: string;
+  file?: File | null;
+  subtitleFile?: File | null;
+  onProgress?: (fraction: number) => void;
+}
+
+export interface PhotoAlbumDraft {
+  title: string;
+  description: string;
+  coverUrl: string;
+}
+
+export interface PhotoDraft {
+  albumId: number | null;
+  title: string;
+  description: string;
+  imageKey: string;
+  imageUrl: string;
+  width: number | null;
+  height: number | null;
+  takenAt: string;
+}
+
+export interface PhotoUploadResult {
+  key: string;
+  publicUrl: string;
+}
+
 interface StreamUrls {
   audioUrl: string;
   subtitlesUrl: string | null;
   expiresIn: number;
+}
+
+export interface VideoStreamUrls {
+  videoUrl?: string;
+  mediaUrl?: string;
+  subtitlesUrl: string | null;
+  expiresIn: number;
+}
+
+interface VideoUploadGrant {
+  videoKey?: string;
+  videoUploadUrl?: string;
+  videoContentType?: string;
+  key?: string;
+  uploadUrl?: string;
+  contentType?: string;
+  mediaType?: 'VIDEO' | 'AUDIO';
+  subtitlesKey?: string | null;
+  subtitlesUploadUrl?: string | null;
+  expiresIn?: number;
 }
 
 interface UploadUrls {
@@ -116,6 +219,27 @@ interface UploadUrls {
   subtitlesKey: string | null;
   subtitlesUploadUrl: string | null;
   expiresIn: number;
+}
+
+export type AsrJobStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | 'CANCELLED';
+
+export interface AsrJob {
+  jobId: string;
+  status: AsrJobStatus;
+  progress: number | null;
+  language: string | null;
+  durationSeconds: number | null;
+  vtt: string | null;
+  lrc: string | null;
+  text: string | null;
+  error: string | null;
+}
+
+export interface AsrResult {
+  vtt: string;
+  lrc: string | null;
+  text: string | null;
+  language: string | null;
 }
 
 type Raw = Record<string, unknown>;
@@ -134,8 +258,10 @@ interface PageEnvelope extends Envelope {
 interface RequestOptions {
   method?: string;
   body?: unknown;
+  form?: FormData;
   token?: string | null;
   anonymous?: boolean;
+  timeoutMs?: number;
 }
 
 // ---------- Session storage ----------
@@ -173,6 +299,8 @@ function statusMessage(status: number): string {
       return 'Not found.';
     case 409:
       return 'That value is already taken.';
+    case 413:
+      return 'The file is too large.';
     case 504:
       return 'The service did not respond in time. Try again.';
     default:
@@ -196,7 +324,7 @@ function responseMessage(code: string | undefined): string | null {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, token, anonymous = false } = options;
+  const { method = 'GET', body, form, token, anonymous = false, timeoutMs = REQUEST_TIMEOUT } = options;
   const bearer = anonymous ? null : (token ?? readStoredToken());
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -208,12 +336,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, REQUEST_TIMEOUT);
+  }, timeoutMs);
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
       signal: controller.signal,
     });
   } catch {
@@ -381,6 +509,133 @@ function toPlaybackState(raw: Raw): PlaybackState {
   };
 }
 
+const numOrNull = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+function toMovie(raw: Raw): Movie {
+  return {
+    id: Number(raw.id),
+    title: text(raw.title, 'Untitled film'),
+    description: optionalText(raw.description),
+    releaseYear: numOrNull(raw.releaseYear),
+    posterUrl: optionalText(raw.posterUrl),
+    backdropUrl: optionalText(raw.backdropUrl),
+    videoKey: optionalText(raw.videoKey),
+    subtitleKey: optionalText(raw.subtitleKey),
+    durationSeconds: numOrNull(raw.durationSeconds),
+    averageRating: numOrNull(raw.averageRating),
+    ratingCount: Number(raw.ratingCount) || 0,
+  };
+}
+
+function toSeasonSummary(raw: Raw): SeasonSummary {
+  return {
+    id: Number(raw.id),
+    number: Number(raw.number) || 0,
+    title: optionalText(raw.title),
+    posterUrl: optionalText(raw.posterUrl),
+    episodeCount: Number(raw.episodeCount) || 0,
+  };
+}
+
+function toSeason(raw: Raw): Season {
+  return {
+    id: Number(raw.id),
+    seriesId: Number(raw.seriesId),
+    number: Number(raw.number) || 0,
+    title: optionalText(raw.title),
+    posterUrl: optionalText(raw.posterUrl),
+    episodeCount: Number(raw.episodeCount) || 0,
+  };
+}
+
+function toSeries(raw: Raw): Series {
+  return {
+    id: Number(raw.id),
+    title: text(raw.title, 'Untitled series'),
+    description: optionalText(raw.description),
+    startYear: numOrNull(raw.startYear),
+    endYear: numOrNull(raw.endYear),
+    posterUrl: optionalText(raw.posterUrl),
+    backdropUrl: optionalText(raw.backdropUrl),
+    seasons: Array.isArray(raw.seasons) ? raw.seasons.map((entry) => toSeasonSummary(entry as Raw)) : [],
+    episodeCount: Number(raw.episodeCount) || 0,
+  };
+}
+
+function toEpisode(raw: Raw): Episode {
+  return {
+    id: Number(raw.id),
+    seasonId: Number(raw.seasonId),
+    seriesId: Number(raw.seriesId),
+    number: Number(raw.number) || 0,
+    title: text(raw.title, 'Untitled episode'),
+    description: optionalText(raw.description),
+    videoKey: optionalText(raw.videoKey),
+    subtitleKey: optionalText(raw.subtitleKey),
+    durationSeconds: numOrNull(raw.durationSeconds),
+    averageRating: numOrNull(raw.averageRating),
+    ratingCount: Number(raw.ratingCount) || 0,
+  };
+}
+
+function toVoiceover(raw: Raw): Voiceover {
+  return {
+    id: Number(raw.id),
+    movieId: numOrNull(raw.movieId),
+    episodeId: numOrNull(raw.episodeId),
+    name: text(raw.name, 'Voiceover'),
+    language: optionalText(raw.language),
+    videoKey: optionalText(raw.videoKey),
+    audioKey: optionalText(raw.audioKey),
+    subtitleKey: optionalText(raw.subtitleKey),
+  };
+}
+
+function toRating(raw: Raw): Rating {
+  return {
+    targetType: raw.targetType === 'EPISODE' ? 'EPISODE' : 'MOVIE',
+    targetId: Number(raw.targetId),
+    score: numOrNull(raw.score),
+    averageRating: numOrNull(raw.averageRating),
+    ratingCount: Number(raw.ratingCount) || 0,
+  };
+}
+
+function toPhotoAlbum(raw: Raw): PhotoAlbum {
+  return {
+    id: Number(raw.id),
+    ownerId: Number(raw.ownerId),
+    title: text(raw.title, 'Untitled album'),
+    description: optionalText(raw.description),
+    coverUrl: optionalText(raw.coverUrl),
+    photoCount: Number(raw.photoCount) || 0,
+    createdAt: text(raw.createdAt),
+    updatedAt: optionalText(raw.updatedAt) ?? undefined,
+  };
+}
+
+function toPhoto(raw: Raw): Photo {
+  return {
+    id: Number(raw.id),
+    ownerId: Number(raw.ownerId),
+    albumId: numOrNull(raw.albumId),
+    title: text(raw.title, 'Untitled photo'),
+    description: optionalText(raw.description),
+    imageKey: optionalText(raw.imageKey),
+    imageUrl: text(raw.imageUrl),
+    thumbnailUrl: optionalText(raw.thumbnailUrl),
+    width: numOrNull(raw.width),
+    height: numOrNull(raw.height),
+    takenAt: optionalText(raw.takenAt),
+    createdAt: text(raw.createdAt),
+    updatedAt: optionalText(raw.updatedAt) ?? undefined,
+  };
+}
+
 // ---------- Library ----------
 
 async function fetchAll<T>(
@@ -485,6 +740,99 @@ function putToStorage(
   });
 }
 
+function videoContentType(file: File): string {
+  if (file.type === 'video/mp4' || file.type === 'video/webm') return file.type;
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  return extension === 'webm' ? 'video/webm' : 'video/mp4';
+}
+
+function audioContentType(file: File): string {
+  if (file.type.startsWith('audio/')) return file.type;
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  switch (extension) {
+    case 'mp3':
+      return 'audio/mpeg';
+    case 'm4a':
+      return 'audio/mp4';
+    case 'flac':
+      return 'audio/flac';
+    case 'wav':
+      return 'audio/wav';
+    case 'ogg':
+      return 'audio/ogg';
+    default:
+      return 'audio/mpeg';
+  }
+}
+
+async function uploadVideoPair(
+  token: string,
+  base: string,
+  id: number,
+  file: File,
+  subtitleText: string | null,
+  onProgress?: (fraction: number) => void,
+): Promise<{ videoKey: string; subtitleKey: string | null }> {
+  const contentType = videoContentType(file);
+  const grant = await request<VideoUploadGrant>(
+    `${base}/${id}/upload-url?contentType=${encodeURIComponent(contentType)}&withSubtitles=${subtitleText !== null}`,
+    { method: 'POST', token },
+  );
+  if (!grant.videoKey || !grant.videoUploadUrl) {
+    throw new Error('The media service did not return an upload URL. Try again.');
+  }
+  await putToStorage(grant.videoUploadUrl, file, grant.videoContentType || contentType, onProgress);
+  let subtitleKey: string | null = null;
+  if (subtitleText !== null) {
+    if (!grant.subtitlesUploadUrl) {
+      throw new Error('The media service did not return a subtitles upload URL.');
+    }
+    await putToStorage(grant.subtitlesUploadUrl, subtitleText, 'text/vtt');
+    subtitleKey = grant.subtitlesKey ?? null;
+  }
+  return { videoKey: grant.videoKey, subtitleKey };
+}
+
+async function uploadSubtitlesOnly(
+  token: string,
+  base: string,
+  id: number,
+  subtitleText: string,
+): Promise<string | null> {
+  const contentType = 'video/mp4';
+  const grant = await request<VideoUploadGrant>(
+    `${base}/${id}/upload-url?contentType=${encodeURIComponent(contentType)}&withSubtitles=true`,
+    { method: 'POST', token },
+  );
+  if (!grant.subtitlesUploadUrl) {
+    throw new Error('The media service did not return a subtitles upload URL.');
+  }
+  await putToStorage(grant.subtitlesUploadUrl, subtitleText, 'text/vtt');
+  return grant.subtitlesKey ?? null;
+}
+
+async function uploadPhotoAsset(
+  token: string,
+  file: File,
+  onProgress?: (fraction: number) => void,
+): Promise<PhotoUploadResult> {
+  const contentType = photoContentType(file);
+  const grant = await request<{
+    key: string;
+    uploadUrl: string;
+    publicUrl: string;
+    contentType?: string;
+  }>(`/api/photo/photos/upload-url?contentType=${encodeURIComponent(contentType)}`, {
+    method: 'POST',
+    token,
+  });
+  if (!grant.uploadUrl || !grant.publicUrl || !grant.key) {
+    throw new Error('The media service did not return an upload URL. Try again.');
+  }
+  await putToStorage(grant.uploadUrl, file, grant.contentType || contentType, onProgress);
+  return { key: grant.key, publicUrl: grant.publicUrl };
+}
+
 // ---------- API ----------
 
 export const api = {
@@ -550,6 +898,520 @@ export const api = {
 
   async logout(): Promise<void> {
     clearSession();
+  },
+
+  // ---------- Video: movies ----------
+
+  async getMovies(token: string): Promise<Movie[]> {
+    return fetchAll('/api/video/movies', toMovie, token);
+  },
+
+  async getMovie(token: string, id: number): Promise<Movie> {
+    return toMovie(await request<Raw>(`/api/video/movies/${id}`, { token }));
+  },
+
+  async createMovie(token: string, draft: MovieDraft): Promise<Movie> {
+    const title = draft.title.trim();
+    if (!title) throw new Error('A film needs a title.');
+    const body: Raw = { title };
+    const description = draft.description.trim();
+    if (description) body.description = description;
+    if (draft.releaseYear) body.releaseYear = draft.releaseYear;
+    if (draft.posterUrl.trim()) body.posterUrl = draft.posterUrl.trim();
+    if (draft.backdropUrl.trim()) body.backdropUrl = draft.backdropUrl.trim();
+    return toMovie(await request<Raw>('/api/video/movies', { method: 'POST', token, body }));
+  },
+
+  async updateMovie(token: string, id: number, draft: MovieDraft): Promise<Movie> {
+    const title = draft.title.trim();
+    if (!title) throw new Error('A film needs a title.');
+    const body: Raw = {
+      title,
+      description: draft.description.trim(),
+      posterUrl: draft.posterUrl.trim(),
+      backdropUrl: draft.backdropUrl.trim(),
+    };
+    if (draft.releaseYear) body.releaseYear = draft.releaseYear;
+    return toMovie(await request<Raw>(`/api/video/movies/${id}`, { method: 'PUT', token, body }));
+  },
+
+  async deleteMovie(token: string, id: number): Promise<void> {
+    await request(`/api/video/movies/${id}`, { method: 'DELETE', token });
+  },
+
+  async attachMovieMedia(
+    token: string,
+    id: number,
+    options: {
+      file?: File | null;
+      subtitleText?: string | null;
+      removeSubtitles?: boolean;
+      videoKey?: string | null;
+      onProgress?: (fraction: number) => void;
+    },
+  ): Promise<void> {
+    const { file, subtitleText = null, removeSubtitles, videoKey = null, onProgress } = options;
+    let nextVideoKey = videoKey;
+    let nextSubtitleKey: string | null | undefined;
+
+    if (file) {
+      const uploaded = await uploadVideoPair(token, '/api/video/movies', id, file, subtitleText, onProgress);
+      nextVideoKey = uploaded.videoKey;
+      nextSubtitleKey = uploaded.subtitleKey;
+    } else if (subtitleText !== null) {
+      nextSubtitleKey = await uploadSubtitlesOnly(token, '/api/video/movies', id, subtitleText);
+    } else if (removeSubtitles) {
+      nextSubtitleKey = null;
+    } else {
+      return;
+    }
+
+    if (!nextVideoKey) {
+      throw new Error('This film has no video yet; upload a video file first.');
+    }
+    const body: Raw = { videoKey: nextVideoKey };
+    if (nextSubtitleKey !== undefined) body.subtitleKey = nextSubtitleKey;
+    await request(`/api/video/movies/${id}/media`, {
+      method: 'PUT',
+      token,
+      body,
+      timeoutMs: SLOW_TIMEOUT,
+    });
+  },
+
+  async getMovieStream(token: string, id: number): Promise<VideoStreamUrls> {
+    return request<VideoStreamUrls>(`/api/video/movies/${id}/stream-url`, { token });
+  },
+
+  async makeMoviePoster(token: string, id: number): Promise<Movie> {
+    return toMovie(
+      await request<Raw>(`/api/video/movies/${id}/poster`, {
+        method: 'POST',
+        token,
+        timeoutMs: SLOW_TIMEOUT,
+      }),
+    );
+  },
+
+  // ---------- Video: series, seasons, episodes ----------
+
+  async getSeriesList(token: string): Promise<Series[]> {
+    return fetchAll('/api/video/series', toSeries, token);
+  },
+
+  async getSeries(token: string, id: number): Promise<Series> {
+    return toSeries(await request<Raw>(`/api/video/series/${id}`, { token }));
+  },
+
+  async createSeries(token: string, draft: SeriesDraft): Promise<Series> {
+    const title = draft.title.trim();
+    if (!title) throw new Error('A series needs a title.');
+    const body: Raw = { title };
+    const description = draft.description.trim();
+    if (description) body.description = description;
+    if (draft.startYear) body.startYear = draft.startYear;
+    if (draft.endYear) body.endYear = draft.endYear;
+    if (draft.posterUrl.trim()) body.posterUrl = draft.posterUrl.trim();
+    if (draft.backdropUrl.trim()) body.backdropUrl = draft.backdropUrl.trim();
+    return toSeries(await request<Raw>('/api/video/series', { method: 'POST', token, body }));
+  },
+
+  async updateSeries(token: string, id: number, draft: SeriesDraft): Promise<Series> {
+    const title = draft.title.trim();
+    if (!title) throw new Error('A series needs a title.');
+    const body: Raw = {
+      title,
+      description: draft.description.trim(),
+      posterUrl: draft.posterUrl.trim(),
+      backdropUrl: draft.backdropUrl.trim(),
+    };
+    if (draft.startYear) body.startYear = draft.startYear;
+    if (draft.endYear) body.endYear = draft.endYear;
+    return toSeries(await request<Raw>(`/api/video/series/${id}`, { method: 'PUT', token, body }));
+  },
+
+  async deleteSeries(token: string, id: number): Promise<void> {
+    await request(`/api/video/series/${id}`, { method: 'DELETE', token });
+  },
+
+  async getSeasons(token: string, seriesId: number): Promise<Season[]> {
+    return fetchAll('/api/video/seasons', toSeason, token, { seriesId: String(seriesId) });
+  },
+
+  async createSeason(token: string, draft: SeasonDraft): Promise<Season> {
+    const body: Raw = { seriesId: draft.seriesId, number: draft.number };
+    if (draft.title.trim()) body.title = draft.title.trim();
+    if (draft.posterUrl.trim()) body.posterUrl = draft.posterUrl.trim();
+    return toSeason(await request<Raw>('/api/video/seasons', { method: 'POST', token, body }));
+  },
+
+  async updateSeason(
+    token: string,
+    id: number,
+    patch: { number?: number; title?: string; posterUrl?: string },
+  ): Promise<Season> {
+    return toSeason(await request<Raw>(`/api/video/seasons/${id}`, { method: 'PUT', token, body: patch }));
+  },
+
+  async deleteSeason(token: string, id: number): Promise<void> {
+    await request(`/api/video/seasons/${id}`, { method: 'DELETE', token });
+  },
+
+  async getEpisodes(
+    token: string,
+    filters: { seriesId?: number; seasonId?: number } = {},
+  ): Promise<Episode[]> {
+    return fetchAll('/api/video/episodes', toEpisode, token, {
+      seriesId: filters.seriesId === undefined ? undefined : String(filters.seriesId),
+      seasonId: filters.seasonId === undefined ? undefined : String(filters.seasonId),
+    });
+  },
+
+  async getEpisode(token: string, id: number): Promise<Episode> {
+    return toEpisode(await request<Raw>(`/api/video/episodes/${id}`, { token }));
+  },
+
+  async createEpisode(token: string, draft: EpisodeDraft): Promise<Episode> {
+    const title = draft.title.trim();
+    if (!title) throw new Error('An episode needs a title.');
+    const body: Raw = {
+      seasonId: draft.seasonId,
+      number: draft.number,
+      title,
+    };
+    if (draft.description.trim()) body.description = draft.description.trim();
+    return toEpisode(await request<Raw>('/api/video/episodes', { method: 'POST', token, body }));
+  },
+
+  async updateEpisode(
+    token: string,
+    id: number,
+    patch: { seasonId?: number; number?: number; title?: string; description?: string },
+  ): Promise<Episode> {
+    return toEpisode(
+      await request<Raw>(`/api/video/episodes/${id}`, { method: 'PUT', token, body: patch }),
+    );
+  },
+
+  async deleteEpisode(token: string, id: number): Promise<void> {
+    await request(`/api/video/episodes/${id}`, { method: 'DELETE', token });
+  },
+
+  async attachEpisodeMedia(
+    token: string,
+    id: number,
+    options: {
+      file?: File | null;
+      subtitleText?: string | null;
+      removeSubtitles?: boolean;
+      videoKey?: string | null;
+      onProgress?: (fraction: number) => void;
+    },
+  ): Promise<void> {
+    const { file, subtitleText = null, removeSubtitles, videoKey = null, onProgress } = options;
+    let nextVideoKey = videoKey;
+    let nextSubtitleKey: string | null | undefined;
+
+    if (file) {
+      const uploaded = await uploadVideoPair(token, '/api/video/episodes', id, file, subtitleText, onProgress);
+      nextVideoKey = uploaded.videoKey;
+      nextSubtitleKey = uploaded.subtitleKey;
+    } else if (subtitleText !== null) {
+      nextSubtitleKey = await uploadSubtitlesOnly(token, '/api/video/episodes', id, subtitleText);
+    } else if (removeSubtitles) {
+      nextSubtitleKey = null;
+    } else {
+      return;
+    }
+
+    if (!nextVideoKey) {
+      throw new Error('This episode has no video yet; upload a video file first.');
+    }
+    const body: Raw = { videoKey: nextVideoKey };
+    if (nextSubtitleKey !== undefined) body.subtitleKey = nextSubtitleKey;
+    await request(`/api/video/episodes/${id}/media`, {
+      method: 'PUT',
+      token,
+      body,
+      timeoutMs: SLOW_TIMEOUT,
+    });
+  },
+
+  async getEpisodeStream(token: string, id: number): Promise<VideoStreamUrls> {
+    return request<VideoStreamUrls>(`/api/video/episodes/${id}/stream-url`, { token });
+  },
+
+  // ---------- Video: voiceovers ----------
+
+  async getVoiceovers(
+    token: string,
+    target: { movieId?: number; episodeId?: number },
+  ): Promise<Voiceover[]> {
+    if (!target.movieId && !target.episodeId) return [];
+    const query = target.movieId ? `movieId=${target.movieId}` : `episodeId=${target.episodeId}`;
+    const raw = await request<Raw[] | { content?: Raw[] }>(`/api/video/voiceovers?${query}`, {
+      token,
+    });
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw.content) ? raw.content : [];
+    return list.map((entry) => toVoiceover(entry as Raw));
+  },
+
+  async createVoiceover(token: string, draft: VoiceoverDraft): Promise<Voiceover> {
+    const name = draft.name.trim();
+    if (!name) throw new Error('A voiceover needs a name.');
+    const body: Raw = { name };
+    if (draft.movieId) body.movieId = draft.movieId;
+    if (draft.episodeId) body.episodeId = draft.episodeId;
+    if (draft.language.trim()) body.language = draft.language.trim();
+    return toVoiceover(await request<Raw>('/api/video/voiceovers', { method: 'POST', token, body }));
+  },
+
+  async updateVoiceover(
+    token: string,
+    id: number,
+    patch: { name?: string; language?: string },
+  ): Promise<Voiceover> {
+    return toVoiceover(
+      await request<Raw>(`/api/video/voiceovers/${id}`, { method: 'PUT', token, body: patch }),
+    );
+  },
+
+  async deleteVoiceover(token: string, id: number): Promise<void> {
+    await request(`/api/video/voiceovers/${id}`, { method: 'DELETE', token });
+  },
+
+  async attachVoiceoverMedia(
+    token: string,
+    id: number,
+    options: {
+      file: File;
+      subtitleText?: string | null;
+      onProgress?: (fraction: number) => void;
+    },
+  ): Promise<void> {
+    const { file, subtitleText = null, onProgress } = options;
+    const contentType = file.type.startsWith('audio/') ? audioContentType(file) : videoContentType(file);
+    const grant = await request<VideoUploadGrant>(
+      `/api/video/voiceovers/${id}/upload-url?contentType=${encodeURIComponent(contentType)}&withSubtitles=${subtitleText !== null}`,
+      { method: 'POST', token },
+    );
+    const uploadUrl = grant.videoUploadUrl || grant.uploadUrl;
+    const key = grant.videoKey || grant.key;
+    if (!uploadUrl || !key) {
+      throw new Error('The media service did not return an upload URL. Try again.');
+    }
+    await putToStorage(uploadUrl, file, grant.videoContentType || grant.contentType || contentType, onProgress);
+
+    let subtitleKey: string | null = null;
+    if (subtitleText !== null) {
+      if (!grant.subtitlesUploadUrl) {
+        throw new Error('The media service did not return a subtitles upload URL.');
+      }
+      await putToStorage(grant.subtitlesUploadUrl, subtitleText, 'text/vtt');
+      subtitleKey = grant.subtitlesKey ?? null;
+    }
+
+    const mediaType = grant.mediaType ?? (contentType.startsWith('audio/') ? 'AUDIO' : 'VIDEO');
+    const body: Raw = mediaType === 'AUDIO' ? { audioKey: key } : { videoKey: key };
+    if (subtitleText !== null) body.subtitleKey = subtitleKey;
+    await request(`/api/video/voiceovers/${id}/media`, {
+      method: 'PUT',
+      token,
+      body,
+      timeoutMs: SLOW_TIMEOUT,
+    });
+  },
+
+  async getVoiceoverStream(token: string, id: number): Promise<VideoStreamUrls> {
+    return request<VideoStreamUrls>(`/api/video/voiceovers/${id}/stream-url`, { token });
+  },
+
+  // ---------- Video: ratings ----------
+
+  async getRating(token: string, target: RatingTarget, id: number): Promise<Rating> {
+    const base = target === 'movie' ? '/api/video/movies' : '/api/video/episodes';
+    return toRating(await request<Raw>(`${base}/${id}/rating`, { token }));
+  },
+
+  async rate(token: string, target: RatingTarget, id: number, score: number): Promise<Rating> {
+    if (!Number.isInteger(score) || score < 1 || score > 10) {
+      throw new Error('Pick a score between 1 and 10.');
+    }
+    const base = target === 'movie' ? '/api/video/movies' : '/api/video/episodes';
+    return toRating(await request<Raw>(`${base}/${id}/rating`, { method: 'PUT', token, body: { score } }));
+  },
+
+  // ---------- Photo: albums ----------
+
+  async getPhotoAlbums(token: string): Promise<PhotoAlbum[]> {
+    return fetchAll('/api/photo/albums', toPhotoAlbum, token);
+  },
+
+  async getPhotoAlbum(token: string, id: number): Promise<PhotoAlbum> {
+    return toPhotoAlbum(await request<Raw>(`/api/photo/albums/${id}`, { token }));
+  },
+
+  async createPhotoAlbum(token: string, draft: PhotoAlbumDraft): Promise<PhotoAlbum> {
+    const title = draft.title.trim();
+    if (!title) throw new Error('An album needs a title.');
+    const body: Raw = { title };
+    if (draft.description.trim()) body.description = draft.description.trim();
+    if (draft.coverUrl.trim()) body.coverUrl = draft.coverUrl.trim();
+    return toPhotoAlbum(await request<Raw>('/api/photo/albums', { method: 'POST', token, body }));
+  },
+
+  async updatePhotoAlbum(token: string, id: number, draft: PhotoAlbumDraft): Promise<PhotoAlbum> {
+    const title = draft.title.trim();
+    if (!title) throw new Error('An album needs a title.');
+    return toPhotoAlbum(
+      await request<Raw>(`/api/photo/albums/${id}`, {
+        method: 'PUT',
+        token,
+        body: {
+          title,
+          description: draft.description.trim(),
+          coverUrl: draft.coverUrl.trim(),
+        },
+      }),
+    );
+  },
+
+  async deletePhotoAlbum(token: string, id: number): Promise<void> {
+    await request(`/api/photo/albums/${id}`, { method: 'DELETE', token });
+  },
+
+  // ---------- Photo: photos ----------
+
+  async getPhotos(token: string, albumId?: number): Promise<Photo[]> {
+    return fetchAll('/api/photo/photos', toPhoto, token, {
+      albumId: albumId === undefined ? undefined : String(albumId),
+    });
+  },
+
+  async getPhoto(token: string, id: number): Promise<Photo> {
+    return toPhoto(await request<Raw>(`/api/photo/photos/${id}`, { token }));
+  },
+
+  uploadPhotoAsset,
+
+  async createPhoto(token: string, draft: PhotoDraft): Promise<Photo> {
+    const body: Raw = {
+      title: draft.title.trim(),
+      imageKey: draft.imageKey,
+      imageUrl: draft.imageUrl,
+    };
+    if (draft.albumId !== null) body.albumId = draft.albumId;
+    if (draft.description.trim()) body.description = draft.description.trim();
+    if (draft.width) body.width = draft.width;
+    if (draft.height) body.height = draft.height;
+    if (draft.takenAt) body.takenAt = draft.takenAt;
+    return toPhoto(
+      await request<Raw>('/api/photo/photos', {
+        method: 'POST',
+        token,
+        body,
+        timeoutMs: SLOW_TIMEOUT,
+      }),
+    );
+  },
+
+  async updatePhoto(
+    token: string,
+    id: number,
+    patch: {
+      albumId?: number | null;
+      title?: string;
+      description?: string;
+      takenAt?: string;
+      imageKey?: string;
+      imageUrl?: string;
+      width?: number;
+      height?: number;
+    },
+  ): Promise<Photo> {
+    return toPhoto(
+      await request<Raw>(`/api/photo/photos/${id}`, { method: 'PUT', token, body: patch }),
+    );
+  },
+
+  async deletePhoto(token: string, id: number): Promise<void> {
+    await request(`/api/photo/photos/${id}`, { method: 'DELETE', token });
+  },
+
+  async rebuildPhotoThumbnail(token: string, id: number): Promise<void> {
+    await request(`/api/photo/photos/${id}/thumbnail`, {
+      method: 'POST',
+      token,
+      timeoutMs: SLOW_TIMEOUT,
+    });
+  },
+
+  async transcribe(
+    token: string,
+    file: File,
+    options: {
+      language?: string;
+      durationSeconds?: number | null;
+      onProgress?: (fraction: number) => void;
+      signal?: AbortSignal;
+    } = {},
+  ): Promise<AsrResult> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    if (options.language) form.append('language', options.language);
+    if (options.durationSeconds && options.durationSeconds > 0) {
+      form.append('duration', String(options.durationSeconds));
+    }
+
+    const created = await request<Raw>('/api/asr/jobs', {
+      method: 'POST',
+      form,
+      token,
+      timeoutMs: ASR_UPLOAD_TIMEOUT,
+    });
+    const jobId = text(created.jobId);
+    if (!jobId) throw new Error('The ASR service did not return a job id.');
+
+    const poll = () => request<Raw>(`/api/asr/jobs/${encodeURIComponent(jobId)}`, { token });
+    const cancel = () =>
+      request(`/api/asr/jobs/${encodeURIComponent(jobId)}`, { method: 'DELETE', token }).catch(
+        () => undefined,
+      );
+
+    const deadline = Date.now() + ASR_JOB_TIMEOUT;
+    for (;;) {
+      if (options.signal?.aborted) {
+        await cancel();
+        throw new Error('Transcription cancelled.');
+      }
+
+      const current = await poll();
+      const status = text(current.status);
+      const progress = Number(current.progress);
+      if (Number.isFinite(progress)) {
+        options.onProgress?.(Math.min(0.99, Math.max(0, progress)));
+      }
+
+      if (status === 'DONE') {
+        const vtt = optionalText(current.vtt);
+        if (!vtt) throw new Error('The ASR service returned no subtitles.');
+        options.onProgress?.(1);
+        return {
+          vtt,
+          lrc: optionalText(current.lrc),
+          text: optionalText(current.text),
+          language: optionalText(current.language),
+        };
+      }
+      if (status === 'FAILED') throw new Error(optionalText(current.error) ?? 'Transcription failed.');
+      if (status === 'CANCELLED') throw new Error('Transcription cancelled.');
+
+      if (Date.now() > deadline) {
+        await cancel();
+        throw new Error('Transcription took too long and was abandoned.');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
   },
 
   async saveTrack(token: string, draft: TrackDraft, id?: number): Promise<number> {

@@ -15,7 +15,12 @@ import { ManagePage } from './pages/ManagePage';
 import { PlaylistPage } from './pages/PlaylistPage';
 import { PlaylistsPage } from './pages/PlaylistsPage';
 import { ProfilePage } from './pages/ProfilePage';
-import { PhotosPage, VideosPage } from './pages/SectionPage';
+import { MoviePage } from './pages/MoviePage';
+import { PhotoAlbumPage } from './pages/PhotoAlbumPage';
+import { PhotosPage } from './pages/PhotosPage';
+import { SeriesPage } from './pages/SeriesPage';
+import { VideosPage } from './pages/VideosPage';
+import { WatchPage } from './pages/WatchPage';
 import { TracksPage } from './pages/TracksPage';
 import { UsersPage } from './pages/UsersPage';
 import type { Role } from './types';
@@ -69,7 +74,11 @@ export default function App() {
             <Route path="artists/:id" element={<ArtistPage />} />
             <Route path="genres" element={<GenresPage />} />
             <Route path="photos" element={<PhotosPage />} />
+            <Route path="photos/albums/:id" element={<PhotoAlbumPage />} />
             <Route path="videos" element={<VideosPage />} />
+            <Route path="videos/movies/:id" element={<MoviePage />} />
+            <Route path="videos/series/:id" element={<SeriesPage />} />
+            <Route path="videos/watch/:kind/:id" element={<WatchPage />} />
             <Route path="playlists" element={<PlaylistsPage />} />
             <Route path="playlists/:id" element={<PlaylistPage />} />
             <Route

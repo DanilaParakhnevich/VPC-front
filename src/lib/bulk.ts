@@ -1,13 +1,25 @@
-import { buildSubtitleVtt, hasTimedText, probeMediaDuration } from './subtitles';
+import { buildSubtitleVtt } from './subtitles';
+import { lookupOnlineLyrics } from './lyrics';
 
 const AUDIO_EXTENSION = /\.(mp3|m4a|flac|wav|ogg|mp4|webm)$/i;
 const LYRICS_EXTENSION = /\.(vtt|lrc|txt)$/i;
 
+export type LyricsOrigin = 'tag' | 'manual' | 'lrclib' | 'asr';
+export type ResolvedOrigin = 'file' | 'manual' | 'tag' | 'lrclib' | 'asr';
+
 export interface BulkEntry {
   id: string;
   audio: File;
+  /** Sidecar lyrics file dropped next to the audio; explicit user intent. */
   lyrics: File | null;
   title: string;
+  /** Raw lyrics from embedded tags, manual paste or LRCLIB. */
+  lyricsText: string | null;
+  lyricsOrigin: LyricsOrigin | null;
+  /** Set when the user edited or removed text, so background tag reading never overwrites it. */
+  lyricsTouched: boolean;
+  /** Cached client probe, so online lookup and upload share one decode. */
+  durationSeconds: number | null;
 }
 
 export interface BulkScan {
@@ -80,6 +92,10 @@ export function scanFiles(files: File[]): BulkScan {
       audio,
       lyrics,
       title: titleFromFileName(audio.name),
+      lyricsText: null,
+      lyricsOrigin: null,
+      lyricsTouched: false,
+      durationSeconds: null,
     } satisfies BulkEntry;
   });
 
@@ -87,16 +103,80 @@ export function scanFiles(files: File[]): BulkScan {
   return { entries, lyricsMatched, ignored };
 }
 
-export async function lyricsToVtt(lyrics: File, audio: File): Promise<string> {
-  const source = await lyrics.text();
+async function readLyricsFile(file: File): Promise<string> {
+  const buffer = await file.arrayBuffer();
+  const utf8 = new TextDecoder('utf-8').decode(buffer);
+  if (!utf8.includes('\uFFFD')) return utf8;
+  try {
+    return new TextDecoder('windows-1251').decode(buffer);
+  } catch {
+    return utf8;
+  }
+}
+
+export async function lyricsFileToVtt(lyrics: File, durationSeconds: number | null): Promise<string> {
+  const source = await readLyricsFile(lyrics);
   const trimmed = source.replace(/\r/g, '').trim();
   if (!trimmed) throw new Error(`“${lyrics.name}” is empty.`);
   if (/^WEBVTT/i.test(trimmed)) return `${trimmed}\n`;
 
-  const duration = hasTimedText(trimmed) ? null : await probeMediaDuration(audio);
-  const vtt = buildSubtitleVtt(trimmed, duration);
+  const vtt = buildSubtitleVtt(trimmed, durationSeconds);
   if (!vtt) throw new Error(`Could not read lyrics from “${lyrics.name}”.`);
   return vtt;
+}
+
+export interface ResolvedLyrics {
+  vtt: string | null;
+  origin: ResolvedOrigin | null;
+  /** Raw text when it came from tags, a manual paste or LRCLIB. */
+  text: string | null;
+}
+
+/**
+ * Picks the best available lyrics source:
+ * manual edit → sidecar file → embedded tags → LRCLIB (only when enabled).
+ */
+export async function resolveEntryLyrics(
+  entry: BulkEntry,
+  durationSeconds: number | null,
+  options: { artist: string | null; online: boolean },
+): Promise<ResolvedLyrics> {
+  if (entry.lyricsText && entry.lyricsOrigin === 'manual') {
+    return {
+      vtt: buildSubtitleVtt(entry.lyricsText, durationSeconds),
+      origin: 'manual',
+      text: entry.lyricsText,
+    };
+  }
+  if (entry.lyrics) {
+    return { vtt: await lyricsFileToVtt(entry.lyrics, durationSeconds), origin: 'file', text: null };
+  }
+  if (entry.lyricsText) {
+    return {
+      vtt: buildSubtitleVtt(entry.lyricsText, durationSeconds),
+      origin: entry.lyricsOrigin,
+      text: entry.lyricsText,
+    };
+  }
+  if (options.online) {
+    const text = await lookupOnlineLyrics({
+      artist: options.artist,
+      title: entry.title,
+      duration: durationSeconds,
+    });
+    if (text) return { vtt: buildSubtitleVtt(text, durationSeconds), origin: 'lrclib', text };
+  }
+  return { vtt: null, origin: null, text: null };
+}
+
+export function lyricsLabel(entry: BulkEntry): string {
+  if (entry.lyricsText && entry.lyricsOrigin === 'manual') return 'text: manual';
+  if (entry.lyrics) return `text: ${entry.lyrics.name}`;
+  if (entry.lyricsText && entry.lyricsOrigin === 'tag') return 'text: file tags';
+  if (entry.lyricsText && entry.lyricsOrigin === 'lrclib') return 'text: LRCLIB';
+  if (entry.lyricsText && entry.lyricsOrigin === 'asr') return 'text: ASR';
+  if (entry.lyricsText) return 'text: attached';
+  return 'no text';
 }
 
 export function formatBytes(bytes: number): string {

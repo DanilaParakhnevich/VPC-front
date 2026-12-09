@@ -50,9 +50,8 @@ function ArtworkViewer({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const { reducedMotion } = useAppearance();
-  const { analyser, playing } = usePlayer();
-  const [motion, setMotion] = useState(true);
-  const moving = motion && !reducedMotion;
+  const { analyser, playing, toggle } = usePlayer();
+  const moving = !reducedMotion;
   const beatActive = Boolean(visualizer) && playing && moving;
 
   useEffect(() => {
@@ -123,17 +122,15 @@ function ArtworkViewer({
             <IconWaveform size={18} />
           </button>
         )}
-        {!reducedMotion && (
-          <button
-            type="button"
-            className="artwork-tool"
-            aria-label={motion ? 'Pause artwork motion' : 'Resume artwork motion'}
-            title={motion ? 'Pause motion' : 'Resume motion'}
-            onClick={() => { resetPosition(); setMotion((value) => !value); }}
-          >
-            {motion ? <IconPause size={18} /> : <IconPlay size={18} />}
-          </button>
-        )}
+        <button
+          type="button"
+          className="artwork-tool"
+          aria-label={playing ? 'Pause' : 'Play'}
+          title={playing ? 'Pause' : 'Play'}
+          onClick={toggle}
+        >
+          {playing ? <IconPause size={18} /> : <IconPlay size={18} />}
+        </button>
         <button type="button" className="artwork-tool" aria-label="Close artwork" title="Close (Esc)" onClick={onClose} ref={closeRef}>
           <IconClose size={20} />
         </button>

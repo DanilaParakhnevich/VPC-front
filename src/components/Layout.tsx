@@ -11,10 +11,12 @@ import {
   IconHeart,
   IconLayers,
   IconLogout,
+  IconPhoto,
   IconShield,
   IconSidebar,
   IconUser,
   IconUsers,
+  IconVideo,
 } from './Icons';
 
 interface TabItem {
@@ -50,6 +52,8 @@ export function Layout() {
   const customPlaylists = playlists.filter((playlist) => !playlist.isDefault);
   const tabs: TabItem[] = [
     { to: '/browse', label: 'Browse', icon: IconCompass, end: true },
+    { to: '/videos', label: 'Video', icon: IconVideo },
+    { to: '/photos', label: 'Photos', icon: IconPhoto },
     { to: '/playlists', label: 'Playlists', icon: IconLayers, end: true },
     ...(likedPlaylist
       ? [{ to: `/playlists/${likedPlaylist.id}`, label: 'Liked songs', icon: IconHeart }]

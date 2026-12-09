@@ -93,3 +93,108 @@ export interface Session {
   token: string;
   user: User;
 }
+
+export type RatingTarget = 'movie' | 'episode';
+
+export interface Movie {
+  id: number;
+  title: string;
+  description: string | null;
+  releaseYear: number | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  videoKey: string | null;
+  subtitleKey: string | null;
+  durationSeconds: number | null;
+  averageRating: number | null;
+  ratingCount: number;
+}
+
+export interface SeasonSummary {
+  id: number;
+  number: number;
+  title: string | null;
+  posterUrl: string | null;
+  episodeCount: number;
+}
+
+export interface Series {
+  id: number;
+  title: string;
+  description: string | null;
+  startYear: number | null;
+  endYear: number | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  seasons: SeasonSummary[];
+  episodeCount: number;
+}
+
+export interface Season {
+  id: number;
+  seriesId: number;
+  number: number;
+  title: string | null;
+  posterUrl: string | null;
+  episodeCount: number;
+}
+
+export interface Episode {
+  id: number;
+  seasonId: number;
+  seriesId: number;
+  number: number;
+  title: string;
+  description: string | null;
+  videoKey: string | null;
+  subtitleKey: string | null;
+  durationSeconds: number | null;
+  averageRating: number | null;
+  ratingCount: number;
+}
+
+export interface Voiceover {
+  id: number;
+  movieId: number | null;
+  episodeId: number | null;
+  name: string;
+  language: string | null;
+  videoKey: string | null;
+  audioKey: string | null;
+  subtitleKey: string | null;
+}
+
+export interface Rating {
+  targetType: 'MOVIE' | 'EPISODE';
+  targetId: number;
+  score: number | null;
+  averageRating: number | null;
+  ratingCount: number;
+}
+
+export interface PhotoAlbum {
+  id: number;
+  ownerId: number;
+  title: string;
+  description: string | null;
+  coverUrl: string | null;
+  photoCount: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface Photo {
+  id: number;
+  ownerId: number;
+  albumId: number | null;
+  title: string;
+  description: string | null;
+  imageKey: string | null;
+  imageUrl: string;
+  thumbnailUrl: string | null;
+  width: number | null;
+  height: number | null;
+  takenAt: string | null;
+  createdAt: string;
+  updatedAt?: string;
+}
