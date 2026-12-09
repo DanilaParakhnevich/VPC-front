@@ -2,13 +2,13 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { api, type BandDraft, type CollectionDraft, type TrackDraft } from '../api';
 import { useAuth } from '../auth';
 import { Cover } from '../components/Cover';
-import { IconPencil, IconPlus } from '../components/Icons';
+import { IconPencil, IconPlus, IconTrash } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { PageHead } from '../components/PageHead';
 import { Select } from '../components/Select';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
-import type { Band, Collection, CollectionType, Genre, Track } from '../types';
+import type { Band, Collection, CollectionType, Genre, Musician, Track } from '../types';
 
 type Tab = 'tracks' | 'releases' | 'artists';
 type Editor =
@@ -16,6 +16,8 @@ type Editor =
   | { kind: 'release'; id?: number }
   | { kind: 'artist'; id?: number }
   | null;
+
+type DeleteTarget = { kind: 'track' | 'release' | 'artist'; id: number; title: string };
 
 const tabLabels: Record<Tab, string> = {
   tracks: 'Tracks',
@@ -35,11 +37,30 @@ export function ManagePage() {
   const { tracks, collections, bands, collectionById, trackById, albumForTrack, getBands, reload } = library;
   const [tab, setTab] = useState<Tab>('tracks');
   const [editor, setEditor] = useState<Editor>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const open = (next: Editor) => {
     setError(null);
     setEditor(next);
+  };
+
+  const confirmDelete = async () => {
+    if (!token || !deleting) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (deleting.kind === 'track') await api.deleteTrack(token, deleting.id);
+      else if (deleting.kind === 'release') await api.deleteCollection(token, deleting.id);
+      else await api.deleteBand(token, deleting.id);
+      await reload();
+      setDeleting(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not remove it from the catalogue.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const saveTrack = async (draft: TrackDraft, id?: number) => {
@@ -67,14 +88,6 @@ export function ManagePage() {
   const editingRelease =
     editor?.kind === 'release' && editor.id ? collectionById.get(editor.id) : undefined;
   const editingArtist = editor?.kind === 'artist' && editor.id ? library.bandById.get(editor.id) : undefined;
-
-  const genresForBand = (bandId: number) =>
-    Array.from(
-      new Set(tracks.filter((track) => track.bandIds.includes(bandId)).flatMap((track) => track.genreIds)),
-    )
-      .map((genreId) => library.genreById.get(genreId)?.title)
-      .filter((title): title is string => Boolean(title))
-      .join(', ') || '—';
 
   return (
     <>
@@ -141,10 +154,19 @@ export function ManagePage() {
                 </div>
                 <span className="manage-cell">{getBands(track).map((band) => band.name).join(', ')}</span>
                 <span className="manage-cell">{album?.title ?? '—'}</span>
-                <button className="btn manage-edit" onClick={() => open({ kind: 'track', id: track.id })}>
-                  <IconPencil size={13} />
-                  Edit
-                </button>
+                <div className="user-actions">
+                  <button className="btn manage-edit" onClick={() => open({ kind: 'track', id: track.id })}>
+                    <IconPencil size={13} />
+                    Edit
+                  </button>
+                  <button
+                    className="btn manage-edit manage-delete"
+                    onClick={() => setDeleting({ kind: 'track', id: track.id, title: track.title })}
+                  >
+                    <IconTrash size={13} />
+                    Delete
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -170,10 +192,21 @@ export function ManagePage() {
               </div>
               <span className="manage-cell">{releaseTypeLabel[collection.collectionType]}</span>
               <span className="manage-cell">{collection.trackIds.length}</span>
-              <button className="btn manage-edit" onClick={() => open({ kind: 'release', id: collection.id })}>
-                <IconPencil size={13} />
-                Edit
-              </button>
+              <div className="user-actions">
+                <button className="btn manage-edit" onClick={() => open({ kind: 'release', id: collection.id })}>
+                  <IconPencil size={13} />
+                  Edit
+                </button>
+                <button
+                  className="btn manage-edit manage-delete"
+                  onClick={() =>
+                    setDeleting({ kind: 'release', id: collection.id, title: collection.title })
+                  }
+                >
+                  <IconTrash size={13} />
+                  Delete
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -197,11 +230,25 @@ export function ManagePage() {
                 </div>
               </div>
               <span className="manage-cell">{band.geo ?? '—'}</span>
-              <span className="manage-cell">{genresForBand(band.id)}</span>
-              <button className="btn manage-edit" onClick={() => open({ kind: 'artist', id: band.id })}>
-                <IconPencil size={13} />
-                Edit
-              </button>
+              <span className="manage-cell">
+                {band.genreIds
+                  .map((genreId) => library.genreById.get(genreId)?.title)
+                  .filter(Boolean)
+                  .join(', ') || '—'}
+              </span>
+              <div className="user-actions">
+                <button className="btn manage-edit" onClick={() => open({ kind: 'artist', id: band.id })}>
+                  <IconPencil size={13} />
+                  Edit
+                </button>
+                <button
+                  className="btn manage-edit manage-delete"
+                  onClick={() => setDeleting({ kind: 'artist', id: band.id, title: band.name })}
+                >
+                  <IconTrash size={13} />
+                  Delete
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -232,9 +279,37 @@ export function ManagePage() {
       {editor?.kind === 'artist' && (
         <ArtistForm
           initial={editingArtist}
+          genres={library.genres}
+          musicians={library.musicians}
           onClose={() => setEditor(null)}
           onSubmit={(draft) => saveArtist(draft, editingArtist?.id)}
         />
+      )}
+
+      {deleting && (
+        <Modal
+          eyebrow="Remove from catalogue"
+          title={`Remove “${deleting.title}”?`}
+          onClose={() => setDeleting(null)}
+          footer={
+            <>
+              <button className="btn btn-danger" onClick={confirmDelete} disabled={busy}>
+                {busy ? 'Removing…' : 'Delete'}
+              </button>
+              <button className="btn btn-quiet" onClick={() => setDeleting(null)} disabled={busy}>
+                Keep it
+              </button>
+            </>
+          }
+        >
+          <p className="muted">
+            {deleting.kind === 'track'
+              ? 'The track, its audio and subtitle files are removed from storage.'
+              : deleting.kind === 'release'
+                ? 'The release is removed, but its tracks stay in the catalogue.'
+                : 'The artist is removed from the catalogue. This cannot be undone.'}
+          </p>
+        </Modal>
       )}
     </>
   );
@@ -647,16 +722,23 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
 
 interface ArtistFormProps {
   initial?: Band;
+  genres: Genre[];
+  musicians: Musician[];
   onClose: () => void;
   onSubmit: (draft: BandDraft) => Promise<void>;
 }
 
-function ArtistForm({ initial, onClose, onSubmit }: ArtistFormProps) {
+function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFormProps) {
   const [name, setName] = useState(initial?.name ?? '');
   const [geo, setGeo] = useState(initial?.geo ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [genreIds, setGenreIds] = useState<number[]>(initial?.genreIds ?? []);
+  const [musicianIds, setMusicianIds] = useState<number[]>(initial?.musicianIds ?? []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const toggle = (id: number, current: number[], apply: (next: number[]) => void) =>
+    apply(current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -667,7 +749,7 @@ function ArtistForm({ initial, onClose, onSubmit }: ArtistFormProps) {
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ name, geo, description });
+      await onSubmit({ name, geo, description, genreIds, musicianIds });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the artist.');
       setBusy(false);
@@ -716,6 +798,40 @@ function ArtistForm({ initial, onClose, onSubmit }: ArtistFormProps) {
             placeholder="A line about the artist."
             maxLength={300}
           />
+        </div>
+
+        <div className="field">
+          <label>Genres</label>
+          <div className="chips form-chips">
+            {genres.map((genre) => (
+              <button
+                type="button"
+                key={genre.id}
+                className={`chip${genreIds.includes(genre.id) ? ' is-active' : ''}`}
+                onClick={() => toggle(genre.id, genreIds, setGenreIds)}
+              >
+                {genre.title}
+              </button>
+            ))}
+            {genres.length === 0 && <p className="muted">No genres in the catalogue yet.</p>}
+          </div>
+        </div>
+
+        <div className="field">
+          <label>Members</label>
+          <div className="chips form-chips">
+            {musicians.map((musician) => (
+              <button
+                type="button"
+                key={musician.id}
+                className={`chip${musicianIds.includes(musician.id) ? ' is-active' : ''}`}
+                onClick={() => toggle(musician.id, musicianIds, setMusicianIds)}
+              >
+                {musician.name}
+              </button>
+            ))}
+            {musicians.length === 0 && <p className="muted">No musicians in the catalogue yet.</p>}
+          </div>
         </div>
 
         {error && (

@@ -16,11 +16,7 @@ export function GenresPage() {
 
       <div className="grid genres-grid">
         {genres.map((genre) => {
-          const bandCount = bands.filter((band) =>
-            tracks.some(
-              (track) => track.bandIds.includes(band.id) && track.genreIds.includes(genre.id),
-            ),
-          ).length;
+          const bandCount = bands.filter((band) => band.genreIds.includes(genre.id)).length;
           const trackCount = tracks.filter((track) => track.genreIds.includes(genre.id)).length;
 
           return (

@@ -12,7 +12,7 @@ import type {
   User,
 } from './types';
 
-const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/$/, '');
+const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://100.99.140.75:8080').replace(/\/$/, '');
 const SESSION_KEY = 'vpc.session';
 const PLAYLISTS_KEY = 'vpc.playlists';
 export const UNAUTHORIZED_EVENT = 'vpc:unauthorized';
@@ -50,6 +50,8 @@ export interface BandDraft {
   name: string;
   description: string;
   geo: string;
+  genreIds: number[];
+  musicianIds: number[];
 }
 
 export interface PlaylistDraft {
@@ -151,6 +153,21 @@ function statusMessage(status: number): string {
   }
 }
 
+function responseMessage(code: string | undefined): string | null {
+  switch (code) {
+    case 'NOT_FOUND':
+      return 'Not found.';
+    case 'BAD_REQUEST':
+      return 'The gateway rejected the request.';
+    case 'ALREADY_EXISTS':
+      return 'That value is already taken.';
+    case 'TIMEOUT':
+      return 'The music service did not respond in time.';
+    default:
+      return null;
+  }
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, token, anonymous = false } = options;
   const bearer = anonymous ? null : (token ?? readStoredToken());
@@ -185,16 +202,32 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     } catch {
       // auth errors and 5xx usually have an empty body
     }
-    throw new ApiError(response.status, message, code);
+    throw new ApiError(response.status, responseMessage(code) ?? message, code);
   }
 
   if (response.status === 204) return undefined as T;
   const payload = (await response.json()) as T & Envelope;
   if (payload && typeof payload === 'object' && payload.responseType === 'ERROR') {
+    const code = typeof payload.responseCode === 'string' ? payload.responseCode : undefined;
     throw new ApiError(
       response.status,
-      typeof payload.message === 'string' && payload.message ? payload.message : statusMessage(response.status),
-      typeof payload.responseCode === 'string' ? payload.responseCode : undefined,
+      typeof payload.message === 'string' && payload.message
+        ? payload.message
+        : responseMessage(code) ?? statusMessage(response.status),
+      code,
+    );
+  }
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    typeof payload.responseCode === 'string' &&
+    payload.responseCode !== 'OK' &&
+    !payload.responseType
+  ) {
+    throw new ApiError(
+      response.status,
+      responseMessage(payload.responseCode) ?? `Gateway error: ${payload.responseCode}`,
+      payload.responseCode,
     );
   }
   return payload;
@@ -298,7 +331,15 @@ async function fetchAll<T>(path: string, map: (raw: Raw) => T, token?: string | 
 // ---------- Upload / stream helpers ----------
 
 function audioContentType(file: File): string {
-  if (file.type) return file.type;
+  const supported = new Set([
+    'audio/mpeg',
+    'audio/mp4',
+    'audio/flac',
+    'audio/x-flac',
+    'audio/wav',
+    'audio/ogg',
+  ]);
+  if (supported.has(file.type)) return file.type;
   const extension = file.name.split('.').pop()?.toLowerCase();
   switch (extension) {
     case 'mp3':
@@ -487,6 +528,9 @@ export const api = {
       `/api/tracks/${trackId}/upload-url?contentType=${encodeURIComponent(contentType)}`,
       { method: 'POST', token },
     );
+    if (!uploads.audioUploadUrl || !uploads.subtitlesUploadUrl) {
+      throw new Error('The media service did not return upload URLs. Try again.');
+    }
     await putToStorage(uploads.audioUploadUrl, draft.audioFile, uploads.audioContentType);
     await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
     await request(`/api/tracks/${trackId}`, {
@@ -523,12 +567,26 @@ export const api = {
       name,
       description: draft.description.trim(),
       geo: draft.geo.trim(),
+      genreIds: draft.genreIds,
+      musicianIds: draft.musicianIds,
     };
     if (id) {
       await request(`/api/bands/${id}`, { method: 'PUT', token, body });
     } else {
       await request('/api/bands', { method: 'POST', token, body });
     }
+  },
+
+  async deleteTrack(token: string, id: number): Promise<void> {
+    await request(`/api/tracks/${id}`, { method: 'DELETE', token });
+  },
+
+  async deleteCollection(token: string, id: number): Promise<void> {
+    await request(`/api/collections/${id}`, { method: 'DELETE', token });
+  },
+
+  async deleteBand(token: string, id: number): Promise<void> {
+    await request(`/api/bands/${id}`, { method: 'DELETE', token });
   },
 
   async getStreamUrl(token: string, trackId: number): Promise<StreamUrls> {

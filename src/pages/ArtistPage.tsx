@@ -26,9 +26,9 @@ export function ArtistPage() {
     );
   }
 
-  const bandTracks = tracks.filter((track) => track.bandIds.includes(band.id));
-  const genres = getGenres(Array.from(new Set(bandTracks.flatMap((track) => track.genreIds))));
+  const genres = getGenres(band.genreIds);
   const members = getMusicians(band.musicianIds);
+  const bandTracks = tracks.filter((track) => track.bandIds.includes(band.id));
   const queue = bandTracks.map((track) => track.id);
   const releases = collectionsForBand(band.id);
 

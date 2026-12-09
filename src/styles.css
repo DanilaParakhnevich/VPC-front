@@ -2128,7 +2128,7 @@ input[type='range']::-moz-range-thumb {
 
 .manage-row {
   display: grid;
-  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.1fr) minmax(0, 1.1fr) 92px;
+  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.1fr) minmax(0, 1.1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 8px 16px;
@@ -2211,11 +2211,11 @@ input[type='range']::-moz-range-thumb {
 }
 
 .manage-row-release {
-  grid-template-columns: minmax(0, 2.3fr) 100px 72px 92px;
+  grid-template-columns: minmax(0, 2.3fr) 100px 72px auto;
 }
 
 .manage-row-artist {
-  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1.4fr) 92px;
+  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
 }
 
 .user-row {

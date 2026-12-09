@@ -17,7 +17,7 @@ export function ArtistsPage() {
       <div className="grid artists-grid">
         {bands.map((band) => {
           const bandTracks = tracks.filter((track) => track.bandIds.includes(band.id));
-          const genres = getGenres(Array.from(new Set(bandTracks.flatMap((track) => track.genreIds))));
+          const genres = getGenres(band.genreIds);
 
           return (
             <article key={band.id} className="artist-card">

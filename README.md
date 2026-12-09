@@ -1,0 +1,54 @@
+# VPC — Virtual Private Collection
+
+**Your own music shelf. Bordeaux-dark, quiet, no recommendations, no endless feeds.**
+
+VPC is the frontend of a private music collection. Not a streaming service — a catalogue you own: tracks, artists, releases, genres and playlists, all served by your gateway and governed by roles.
+
+## Why it exists
+
+- Listen to your own music in one place instead of ten apps.
+- Keep the catalogue tidy: artists → releases → tracks → genres.
+- Split access by role: listener, catalogue moderator, administrator.
+- Upload tracks with audio and subtitles, then stream them from S3.
+
+Photos and Video are placeholders for now — music comes first.
+
+## What it does
+
+- JWT login and registration, profile and account editing.
+- Library: tracks, artists, albums, singles/EPs, demo albums, genres.
+- Artist profiles carry genres and lineup links, managed from the band side.
+- Player: play/pause, seeking, queue, streaming with Range requests.
+- Track upload: audio file plus mandatory WebVTT subtitles (presign → S3 → attach).
+- Playlists with an automatic `Favourites` (browser-local for now).
+- Catalogue deletion for tracks, releases and artists; deleting a track also clears its S3 media.
+- Roles: `USER` listens and builds playlists; `MODERATOR` edits the catalogue; `ADMIN` also manages accounts.
+- Custom selects, mobile layout, keyboard accessibility.
+
+## Stack
+
+React 19 · TypeScript · Vite 8 · React Router 7 · plain CSS.  
+Backend — a REST gateway (see `FRONTEND_API.md`): JWT, JSON envelopes, S3 for media.
+
+## Running it
+
+```bash
+npm install
+cp .env.example .env   # VITE_API_URL=http://100.99.140.75:8080
+npm run dev
+```
+
+A gateway must be running at `VITE_API_URL`. Without it the app shows a "Library unavailable" screen.
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Vite dev server |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run typecheck` | Type checking |
+
+## Honest limitations
+
+- Playlists live in `localStorage` — the API has no playlist endpoints yet.
+- Image uploads are out of scope: avatars, covers and photos are set by URL.
+- Roles only shape the UI: the gateway does not enforce them, that belongs to the backend.
