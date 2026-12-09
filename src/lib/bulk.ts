@@ -30,7 +30,10 @@ export function titleFromFileName(name: string): string {
   const base = name
     .replace(/\.[^.]+$/, '')
     .replace(/_/g, ' ')
-    .replace(/^\s*\d{1,3}\s*[.)-]\s*/, '')
+    .replace(/^\s*\d{1,3}\s*[.)\]]\s*/, '')
+    .replace(/^\s*\d{1,3}\s+-\s+/, '')
+    // leading-zero numbers ("02 Song") are track numbers; "99 Luftballons" stays intact
+    .replace(/^\s*0\d{1,2}\s+/, '')
     .trim();
   const parts = base.split(/\s+-\s+/);
   const title = parts.length >= 2 ? parts.slice(1).join(' - ').trim() : base;
@@ -108,17 +111,7 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`;
 }
 
-interface FsEntry {
-  isFile: boolean;
-  isDirectory: boolean;
-  file: (onSuccess: (file: File) => void, onError: (error: unknown) => void) => void;
-  createReader: () => {
-    readEntries: (onSuccess: (entries: FsEntry[]) => void, onError: (error: unknown) => void) => void;
-  };
-  fullPath: string;
-}
-
-function readEntryFile(entry: FsEntry): Promise<File | null> {
+function readEntryFile(entry: FileSystemFileEntry): Promise<File | null> {
   return new Promise((resolve) => {
     entry.file(
       (file) => {
@@ -133,10 +126,10 @@ function readEntryFile(entry: FsEntry): Promise<File | null> {
   });
 }
 
-function readDirectory(entry: FsEntry): Promise<FsEntry[]> {
+function readDirectory(entry: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
   return new Promise((resolve) => {
     const reader = entry.createReader();
-    const all: FsEntry[] = [];
+    const all: FileSystemEntry[] = [];
     const next = () =>
       reader.readEntries(
         (batch) => {
@@ -153,29 +146,23 @@ function readDirectory(entry: FsEntry): Promise<FsEntry[]> {
   });
 }
 
-async function walkEntry(entry: FsEntry, output: File[]): Promise<void> {
+async function walkEntry(entry: FileSystemEntry, output: File[]): Promise<void> {
   if (entry.isFile) {
-    const file = await readEntryFile(entry);
+    const file = await readEntryFile(entry as FileSystemFileEntry);
     if (file) output.push(file);
     return;
   }
   if (entry.isDirectory) {
-    const children = await readDirectory(entry);
+    const children = await readDirectory(entry as FileSystemDirectoryEntry);
     for (const child of children) await walkEntry(child, output);
   }
 }
 
 /** Recursively expands dropped folders (Chrome/Edge/Safari/Firefox partial support). */
 export async function filesFromDataTransfer(transfer: DataTransfer): Promise<File[]> {
-  const items = Array.from(transfer.items ?? []);
-  const entries = items
-    .map((item) => {
-      const withEntry = item as DataTransferItem & {
-        webkitGetAsEntry?: () => FsEntry | null;
-      };
-      return typeof withEntry.webkitGetAsEntry === 'function' ? withEntry.webkitGetAsEntry() : null;
-    })
-    .filter((entry): entry is FsEntry => Boolean(entry));
+  const entries = Array.from(transfer.items ?? [])
+    .map((item) => (typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null))
+    .filter((entry): entry is FileSystemEntry => Boolean(entry));
 
   if (!entries.length) return Array.from(transfer.files);
 

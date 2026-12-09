@@ -35,12 +35,16 @@ function buildBands(analyser: AnalyserNode, count: number): BandLookup {
 function syntheticBand(index: number, count: number, now: number): number {
   const beat = 60000 / SYNTHETIC_BPM;
   const phase = (now % beat) / beat;
-  const pulse = Math.pow(1 - phase, 3);
+  const pulse = Math.pow(1 - phase, 2.4);
   const position = count > 1 ? index / (count - 1) : 0.5;
-  const swell = 0.5 + 0.5 * Math.sin(now / 620 + index * 1.45);
-  const ripple = 0.5 + 0.5 * Math.sin(now / 240 + index * 0.8);
-  const lift = 0.4 + 0.6 * position;
-  return Math.min(1, (0.16 + 0.52 * swell) * (0.5 + 0.5 * ripple) * lift + pulse * (0.1 + 0.12 * ripple));
+  const slow = 0.5 + 0.5 * Math.sin(now / 720 + index * 1.7);
+  const fast = 0.5 + 0.5 * Math.sin(now / 175 + index * 2.3);
+  const tilt = 0.72 + 0.28 * position;
+  const swell = 0.32 + 0.68 * slow;
+  return Math.min(
+    1,
+    (0.16 + 0.62 * swell) * (0.5 + 0.5 * fast) * tilt + pulse * (0.16 + 0.16 * fast),
+  );
 }
 
 /**
@@ -83,17 +87,17 @@ export function useBeatFrame(
             const end = lookup.hi[index];
             for (let bin = start; bin <= end; bin += 1) sum += bins[bin];
             const average = sum / Math.max(1, end - start + 1);
-            raw = Math.min(1, Math.pow(average / 255, 0.85) * 1.5 * lookup.gain[index]);
+            raw = Math.min(1, Math.pow(average / 255, 0.72) * 2.2 * lookup.gain[index]);
           } else {
             raw = syntheticBand(index, bandCount, now);
           }
         }
         const previous = bands[index];
-        bands[index] = raw > previous ? raw : previous * 0.85;
+        bands[index] = raw > previous ? raw : previous * 0.84;
         total += bands[index];
       }
 
-      const level = Math.min(1, (total / bandCount) * 1.5);
+      const level = Math.min(1, (total / bandCount) * 2.2);
       frameCallback.current(bands, level, now);
       frame = requestAnimationFrame(tick);
     };

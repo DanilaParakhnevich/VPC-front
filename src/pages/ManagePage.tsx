@@ -9,6 +9,7 @@ import {
 } from '../api';
 import { useAuth } from '../auth';
 import { ActionMenu } from '../components/ActionMenu';
+import { BulkUploadModal } from '../components/BulkUploadModal';
 import { Cover } from '../components/Cover';
 import { IconPlus } from '../components/Icons';
 import { ImageField } from '../components/ImageField';
@@ -59,6 +60,7 @@ export function ManagePage() {
     library;
   const [tab, setTab] = useState<Tab>('tracks');
   const [editor, setEditor] = useState<Editor>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,6 +192,11 @@ export function ManagePage() {
         title="Manage"
         description="A band is the artist on a release; musicians are the people inside it. Upload tracks with a band and a release, and attach the musicians from the band side."
       >
+        {tab === 'tracks' && (
+          <button className="btn btn-quiet" onClick={() => setBulkOpen(true)}>
+            Bulk upload
+          </button>
+        )}
         <button className="btn btn-primary" onClick={() => open({ kind: tabToKind[tab] })}>
           <IconPlus size={15} />
           {newLabel[tab]}
@@ -451,6 +458,17 @@ export function ManagePage() {
           initial={editingMusician}
           onClose={() => setEditor(null)}
           onSubmit={(draft) => saveMusician(draft, editingMusician?.id)}
+        />
+      )}
+
+      {bulkOpen && token && (
+        <BulkUploadModal
+          token={token}
+          bands={bands}
+          genres={genres}
+          albums={collections}
+          onClose={() => setBulkOpen(false)}
+          onFinished={reload}
         />
       )}
 

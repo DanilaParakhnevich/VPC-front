@@ -14,9 +14,8 @@ import {
   IconRepeat,
   IconShuffle,
   IconSubtitles,
-  IconVolume,
-  IconVolumeMuted,
 } from './Icons';
+import { VolumeControl } from './VolumeControl';
 
 interface PlayerBarProps {
   subtitlesOpen: boolean;
@@ -31,16 +30,12 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
     progress,
     duration,
     error,
-    volume,
-    muted,
     repeatMode,
     shuffle,
     toggle,
     next,
     previous,
     seek,
-    setVolume,
-    toggleMute,
     toggleRepeat,
     toggleShuffle,
     close,
@@ -55,8 +50,6 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
     }
   });
   const trackRef = useRef<HTMLDivElement>(null);
-  const volumeControlRef = useRef<HTMLDivElement>(null);
-  const volumeRef = useRef(volume);
 
   useEffect(() => {
     try {
@@ -65,23 +58,6 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
       // storage may be unavailable; the toggle still works for this session
     }
   }, [visualizer]);
-
-  useEffect(() => {
-    volumeRef.current = volume;
-  }, [volume]);
-
-  useEffect(() => {
-    const element = volumeControlRef.current;
-    if (!element) return;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const scale = event.deltaMode === 1 ? 0.02 : 0.001;
-      const step = Math.max(-0.1, Math.min(0.1, -event.deltaY * scale));
-      setVolume(Math.round((volumeRef.current + step) * 100) / 100);
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, [setVolume, current]);
 
   useEffect(() => {
     if (reducedMotion || !trackRef.current) return;
@@ -100,7 +76,6 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
   const album = albumForTrack(current.id);
   const total = duration || current.duration || 0;
   const ratio = total > 0 ? Math.min(progress / total, 1) : 0;
-  const silent = muted || volume === 0;
 
   return (
     <div className="player" role="region" aria-label="Player">
@@ -196,27 +171,7 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
       </div>
 
       <div className="player-side">
-        <div className="player-volume" ref={volumeControlRef} title="Scroll to adjust volume">
-          <button
-            type="button"
-            className={`player-mode${silent ? ' is-active' : ''}`}
-            onClick={toggleMute}
-            aria-label={silent ? 'Unmute' : 'Mute'}
-            title={silent ? 'Unmute' : 'Mute'}
-          >
-            {silent ? <IconVolumeMuted size={16} /> : <IconVolume size={16} />}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={volume}
-            onChange={(event) => setVolume(Number(event.target.value))}
-            style={{ '--seek': `${volume * 100}%` } as CSSProperties}
-            aria-label="Volume"
-          />
-        </div>
+        <VolumeControl className="player-volume" />
         <button className="icon-btn player-close" onClick={close} aria-label="Close player">
           <IconClose />
         </button>

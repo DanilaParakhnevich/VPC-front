@@ -5,6 +5,7 @@ import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
 import { SubtitlesBeatBars } from './Visualizer';
+import { VolumeControl } from './VolumeControl';
 import {
   IconClose,
   IconCollapse,
@@ -103,19 +104,22 @@ export function SubtitlesPanel({ open, onClose }: SubtitlesPanelProps) {
         )}
       </div>
 
-      <footer className="subtitles-foot">
-        <button
-          type="button"
-          className="subtitles-play"
-          onClick={toggle}
-          aria-label={playing ? 'Pause' : 'Play'}
-        >
-          {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
-        </button>
-        <span className="subtitles-time">
-          {formatDuration(progress)} / {formatDuration(current.duration || 0)}
-        </span>
-      </footer>
+      {full && (
+        <footer className="subtitles-foot">
+          <button
+            type="button"
+            className="subtitles-play"
+            onClick={toggle}
+            aria-label={playing ? 'Pause' : 'Play'}
+          >
+            {playing ? <IconPause size={14} /> : <IconPlay size={14} />}
+          </button>
+          <span className="subtitles-time">
+            {formatDuration(progress)} / {formatDuration(current.duration || 0)}
+          </span>
+          <VolumeControl className="subtitles-volume" />
+        </footer>
+      )}
     </aside>
   );
 }

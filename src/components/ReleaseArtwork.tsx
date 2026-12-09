@@ -5,6 +5,7 @@ import { usePlayer } from '../player';
 import { Cover } from './Cover';
 import { IconClose, IconExpand, IconPause, IconPlay, IconWaveform } from './Icons';
 import { ArtworkBeatBars } from './Visualizer';
+import { VolumeControl } from './VolumeControl';
 
 interface ReleaseArtworkProps {
   title: string;
@@ -109,6 +110,7 @@ function ArtworkViewer({
       <div className="artwork-shade" />
       {visualizer && <ArtworkBeatBars analyser={analyser} active={beatActive} />}
       <div className="artwork-toolbar">
+        <VolumeControl className="artwork-volume" />
         {onToggleVisualizer && (
           <button
             type="button"
