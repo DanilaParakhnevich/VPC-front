@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useAppearance } from '../appearance';
 import { Cover } from './Cover';
 import { IconClose, IconExpand, IconPause, IconPlay } from './Icons';
 
@@ -35,7 +36,9 @@ export function ReleaseArtwork(props: ReleaseArtworkProps) {
 function ArtworkViewer({ title, seed, imageUrl, subtitle, onClose }: ReleaseArtworkProps & { onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [motion, setMotion] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const { reducedMotion } = useAppearance();
+  const [motion, setMotion] = useState(true);
+  const moving = motion && !reducedMotion;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -59,7 +62,7 @@ function ArtworkViewer({ title, seed, imageUrl, subtitle, onClose }: ReleaseArtw
   };
 
   const move = (event: PointerEvent<HTMLDialogElement>) => {
-    if (!motion || event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!moving || event.pointerType !== 'mouse') return;
     const bounds = event.currentTarget.getBoundingClientRect();
     event.currentTarget.style.setProperty('--artwork-x', String((event.clientX - bounds.left) / bounds.width * 2 - 1));
     event.currentTarget.style.setProperty('--artwork-y', String((event.clientY - bounds.top) / bounds.height * 2 - 1));
@@ -68,7 +71,7 @@ function ArtworkViewer({ title, seed, imageUrl, subtitle, onClose }: ReleaseArtw
   return (
     <dialog
       ref={dialogRef}
-      className={`artwork-viewer${motion ? '' : ' is-still'}`}
+      className={`artwork-viewer${moving ? '' : ' is-still'}`}
       aria-label={`Artwork: ${title}`}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onKeyDown={(event) => {
@@ -86,15 +89,17 @@ function ArtworkViewer({ title, seed, imageUrl, subtitle, onClose }: ReleaseArtw
       </div>
       <div className="artwork-shade" />
       <div className="artwork-toolbar">
-        <button
-          type="button"
-          className="artwork-tool"
-          aria-label={motion ? 'Pause artwork motion' : 'Resume artwork motion'}
-          title={motion ? 'Pause motion' : 'Resume motion'}
-          onClick={() => { resetPosition(); setMotion((value) => !value); }}
-        >
-          {motion ? <IconPause size={18} /> : <IconPlay size={18} />}
-        </button>
+        {!reducedMotion && (
+          <button
+            type="button"
+            className="artwork-tool"
+            aria-label={motion ? 'Pause artwork motion' : 'Resume artwork motion'}
+            title={motion ? 'Pause motion' : 'Resume motion'}
+            onClick={() => { resetPosition(); setMotion((value) => !value); }}
+          >
+            {motion ? <IconPause size={18} /> : <IconPlay size={18} />}
+          </button>
+        )}
         <button type="button" className="artwork-tool" aria-label="Close artwork" title="Close (Esc)" onClick={onClose} ref={closeRef}>
           <IconClose size={20} />
         </button>

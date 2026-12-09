@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
+import { useAppearance } from '../appearance';
 import { collectionTypeLabel } from '../lib/collections';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
@@ -45,6 +46,8 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
     close,
   } = usePlayer();
   const { getBands, albumForTrack } = useLibrary();
+  const { reducedMotion } = useAppearance();
+  const trackRef = useRef<HTMLDivElement>(null);
   const volumeControlRef = useRef<HTMLDivElement>(null);
   const volumeRef = useRef(volume);
 
@@ -65,6 +68,15 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
     return () => element.removeEventListener('wheel', onWheel);
   }, [setVolume, current]);
 
+  useEffect(() => {
+    if (reducedMotion || !trackRef.current) return;
+    const animation = trackRef.current.animate(
+      [{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+    return () => animation.cancel();
+  }, [current?.id, reducedMotion]);
+
   if (!current) return null;
 
   const artist = getBands(current)
@@ -77,7 +89,7 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
 
   return (
     <div className="player" role="region" aria-label="Player">
-      <div className="player-track">
+      <div className="player-track" ref={trackRef}>
         <ReleaseArtwork
           title={album?.title ?? current.title}
           seed={`album-${album?.id ?? current.id}`}

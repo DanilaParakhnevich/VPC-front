@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { AppearanceSettings } from '../appearance';
 import { Cover } from '../components/Cover';
 import { IconCheck, IconLogout } from '../components/Icons';
 import { ImageField } from '../components/ImageField';
@@ -86,6 +87,8 @@ export function ProfilePage() {
           Sign out
         </button>
       </PageHead>
+
+      <AppearanceSettings />
 
       <div className="profile-grid">
         <section className="card">

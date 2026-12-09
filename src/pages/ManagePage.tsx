@@ -1295,24 +1295,23 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit, onCreateGen
           />
         </div>
 
+        <div className="field">
+          <label>Image (optional)</label>
+          <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" />
+        </div>
+
         <details className="form-more">
-          <summary>Description & image (optional)</summary>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="artist-description">Description</label>
-              <textarea
-                id="artist-description"
-                className="textarea"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="A line about the band."
-                maxLength={255}
-              />
-            </div>
-            <div className="field">
-              <label>Image</label>
-              <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" />
-            </div>
+          <summary>Description (optional)</summary>
+          <div className="field">
+            <label htmlFor="artist-description">Description</label>
+            <textarea
+              id="artist-description"
+              className="textarea"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              placeholder="A line about the band."
+              maxLength={255}
+            />
           </div>
         </details>
 

@@ -50,7 +50,8 @@ export function ActionMenu({ label, onEdit, onDelete }: ActionMenuProps) {
       close();
     };
     const onScroll = (event: Event) => {
-      if (!menuRef.current?.contains(event.target as Node)) close();
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return;
+      close();
     };
     const onResize = () => close();
     document.addEventListener('pointerdown', dismissOutside);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAppearance } from '../appearance';
 import { collectionTypeLabel } from '../lib/collections';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
@@ -19,6 +20,7 @@ interface SubtitlesPanelProps {
 export function SubtitlesPanel({ open, onClose }: SubtitlesPanelProps) {
   const { current, cues, progress, playing, seek, toggle } = usePlayer();
   const { getBands, albumForTrack } = useLibrary();
+  const { reducedMotion } = useAppearance();
   const [full, setFull] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -37,8 +39,8 @@ export function SubtitlesPanel({ open, onClose }: SubtitlesPanelProps) {
     const active = container?.querySelector<HTMLElement>('.subtitle-line.is-active');
     if (!container || !active) return;
     const target = active.offsetTop - container.clientHeight / 2 + active.offsetHeight / 2;
-    container.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
-  }, [activeIndex, open, full]);
+    container.scrollTo({ top: Math.max(0, target), behavior: reducedMotion ? 'instant' : 'smooth' });
+  }, [activeIndex, open, full, reducedMotion]);
 
   if (!open || !current) return null;
 

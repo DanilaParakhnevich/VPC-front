@@ -115,6 +115,7 @@ export function Select({
     }
     if (event.key === 'Tab') {
       close();
+      triggerRef.current?.focus({ preventScroll: true });
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
