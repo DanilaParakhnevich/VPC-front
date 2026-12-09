@@ -1501,12 +1501,11 @@ button {
 
 .beat-column {
   position: absolute;
-  top: 50%;
+  bottom: clamp(112px, 16vh, 184px);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 7px;
-  height: min(46vh, 360px);
-  transform: translateY(-50%);
+  height: min(40vh, 320px);
 }
 
 .beat-column-left {
@@ -1521,14 +1520,12 @@ button {
   width: 5px;
   height: 100%;
   border-radius: 999px;
-  transform: scaleY(0.1);
-  transform-origin: center;
+  transform: scaleY(0.05);
+  transform-origin: bottom center;
   background: linear-gradient(
-    180deg,
-    transparent,
-    var(--accent) 20%,
-    var(--accent-strong) 50%,
-    var(--accent) 80%,
+    0deg,
+    var(--accent-strong),
+    var(--accent) 60%,
     transparent
   );
   box-shadow: 0 0 14px rgb(var(--accent-rgb) / 0.32);
@@ -2736,24 +2733,6 @@ input[type='range']::-moz-range-thumb {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.beat-mini {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 15px;
-  flex: 0 0 auto;
-}
-
-.beat-mini span {
-  width: 3px;
-  height: 100%;
-  border-radius: 2px;
-  transform: scaleY(0.2);
-  transform-origin: center;
-  background: linear-gradient(180deg, var(--accent-strong), var(--accent));
-  will-change: transform;
 }
 
 .player-volume input[type='range'] {

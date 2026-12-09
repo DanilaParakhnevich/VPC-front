@@ -288,7 +288,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const source = context.createMediaElementSource(audio);
         const node = context.createAnalyser();
         node.fftSize = 256;
-        node.smoothingTimeConstant = 0.72;
+        node.smoothingTimeConstant = 0.6;
         source.connect(node);
         node.connect(context.destination);
         audioContextRef.current = context;

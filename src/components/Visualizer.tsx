@@ -7,17 +7,15 @@ interface BeatProps {
 }
 
 const SIDE_BARS = 11;
-const MINI_BARS = 5;
 
-function paintColumn(bars: Array<HTMLSpanElement | null>, level: number, now: number, spread: number) {
+function paintColumn(bars: Array<HTMLSpanElement | null>, bands: number[], now: number, reverse: boolean) {
   const count = bars.length;
   for (let index = 0; index < count; index += 1) {
     const bar = bars[index];
     if (!bar) continue;
-    const position = count > 1 ? index / (count - 1) : 0.5;
-    const shape = Math.sin((position * 0.9 + 0.05) * Math.PI);
-    const shimmer = 0.72 + 0.28 * Math.sin(now / 190 + index * spread);
-    const scale = 0.1 + level * (0.35 + 0.65 * shape) * shimmer;
+    const value = bands[reverse ? count - 1 - index : index] ?? 0;
+    const sway = 0.93 + 0.07 * Math.sin(now / 230 + index * 1.35);
+    const scale = 0.05 + value * 0.95 * sway;
     bar.style.transform = `scaleY(${scale.toFixed(3)})`;
   }
 }
@@ -27,10 +25,10 @@ export function ArtworkBeatBars({ analyser, active }: BeatProps) {
   const leftRef = useRef<Array<HTMLSpanElement | null>>([]);
   const rightRef = useRef<Array<HTMLSpanElement | null>>([]);
 
-  useBeatFrame(analyser, active, (level, now) => {
+  useBeatFrame(analyser, active, SIDE_BARS, (bands, level, now) => {
     rootRef.current?.style.setProperty('--beat', level.toFixed(3));
-    paintColumn(leftRef.current, level, now, 0.7);
-    paintColumn(rightRef.current, level, now, -0.55);
+    paintColumn(leftRef.current, bands, now, false);
+    paintColumn(rightRef.current, bands, now, true);
   });
 
   return (
@@ -57,32 +55,5 @@ export function ArtworkBeatBars({ analyser, active }: BeatProps) {
         ))}
       </div>
     </div>
-  );
-}
-
-export function MiniBeatBars({ analyser, active }: BeatProps) {
-  const barsRef = useRef<Array<HTMLSpanElement | null>>([]);
-
-  useBeatFrame(analyser, active, (level, now) => {
-    for (let index = 0; index < barsRef.current.length; index += 1) {
-      const bar = barsRef.current[index];
-      if (!bar) continue;
-      const wave = 0.55 + 0.45 * Math.sin(now / 170 + index * 1.15);
-      const scale = 0.18 + level * (0.42 + 0.58 * wave);
-      bar.style.transform = `scaleY(${scale.toFixed(3)})`;
-    }
-  });
-
-  return (
-    <span className="beat-mini" aria-hidden="true">
-      {Array.from({ length: MINI_BARS }, (_, index) => (
-        <span
-          key={index}
-          ref={(element) => {
-            barsRef.current[index] = element;
-          }}
-        />
-      ))}
-    </span>
   );
 }

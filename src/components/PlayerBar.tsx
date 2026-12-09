@@ -5,7 +5,6 @@ import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
 import { ReleaseArtwork } from './ReleaseArtwork';
-import { MiniBeatBars } from './Visualizer';
 import {
   IconClose,
   IconNext,
@@ -17,7 +16,6 @@ import {
   IconSubtitles,
   IconVolume,
   IconVolumeMuted,
-  IconWaveform,
 } from './Icons';
 
 interface PlayerBarProps {
@@ -33,7 +31,6 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
     progress,
     duration,
     error,
-    analyser,
     volume,
     muted,
     repeatMode,
@@ -176,16 +173,6 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
           >
             <IconSubtitles size={16} />
           </button>
-          <button
-            type="button"
-            className={`player-mode player-visual${visualizer ? ' is-active' : ''}`}
-            onClick={() => setVisualizer((value) => !value)}
-            aria-pressed={visualizer}
-            aria-label={visualizer ? 'Hide beat visuals' : 'Show beat visuals'}
-            title={visualizer ? 'Hide beat visuals' : 'Show beat visuals'}
-          >
-            <IconWaveform size={16} />
-          </button>
         </div>
         <div className="player-timeline">
           <span className="player-time">{formatDuration(progress)}</span>
@@ -209,7 +196,6 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
       </div>
 
       <div className="player-side">
-        {visualizer && <MiniBeatBars analyser={analyser} active={playing && !reducedMotion} />}
         <div className="player-volume" ref={volumeControlRef} title="Scroll to adjust volume">
           <button
             type="button"
