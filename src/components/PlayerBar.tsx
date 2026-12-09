@@ -3,9 +3,25 @@ import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
 import { Cover } from './Cover';
-import { IconClose, IconNext, IconPause, IconPlay, IconPrev, IconRepeat, IconShuffle } from './Icons';
+import {
+  IconClose,
+  IconNext,
+  IconPause,
+  IconPlay,
+  IconPrev,
+  IconRepeat,
+  IconShuffle,
+  IconSubtitles,
+  IconVolume,
+  IconVolumeMuted,
+} from './Icons';
 
-export function PlayerBar() {
+interface PlayerBarProps {
+  subtitlesOpen: boolean;
+  onToggleSubtitles: () => void;
+}
+
+export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) {
   const {
     current,
     playing,
@@ -13,16 +29,16 @@ export function PlayerBar() {
     progress,
     duration,
     error,
-    captions,
-    captionsAvailable,
-    captionsEnabled,
+    volume,
+    muted,
     repeatMode,
     shuffle,
     toggle,
     next,
     previous,
     seek,
-    toggleCaptions,
+    setVolume,
+    toggleMute,
     toggleRepeat,
     toggleShuffle,
     close,
@@ -37,14 +53,10 @@ export function PlayerBar() {
   const album = albumForTrack(current.id);
   const total = duration || current.duration || 0;
   const ratio = total > 0 ? Math.min(progress / total, 1) : 0;
+  const silent = muted || volume === 0;
 
   return (
     <div className="player" role="region" aria-label="Player">
-      {captions && (
-        <div className="player-caption" aria-live="off">
-          <span>{captions}</span>
-        </div>
-      )}
       <div className="player-track">
         <Cover
           title={album?.title ?? current.title}
@@ -101,17 +113,16 @@ export function PlayerBar() {
             <IconRepeat size={15} />
             {repeatMode === 'ONE' && <span className="player-mode-one">1</span>}
           </button>
-          {captionsAvailable && (
-            <button
-              type="button"
-              className={`player-cc${captionsEnabled ? ' is-active' : ''}`}
-              onClick={toggleCaptions}
-              aria-pressed={captionsEnabled}
-              aria-label={captionsEnabled ? 'Hide subtitles' : 'Show subtitles'}
-            >
-              CC
-            </button>
-          )}
+          <button
+            type="button"
+            className={`player-mode player-cc${subtitlesOpen ? ' is-active' : ''}`}
+            onClick={onToggleSubtitles}
+            aria-pressed={subtitlesOpen}
+            aria-label={subtitlesOpen ? 'Hide subtitles' : 'Show subtitles'}
+            title="Subtitles"
+          >
+            <IconSubtitles size={16} />
+          </button>
         </div>
         <div className="player-timeline">
           <span className="player-time">{formatDuration(progress)}</span>
@@ -134,9 +145,32 @@ export function PlayerBar() {
         )}
       </div>
 
-      <button className="icon-btn player-close" onClick={close} aria-label="Close player">
-        <IconClose />
-      </button>
+      <div className="player-side">
+        <div className="player-volume">
+          <button
+            type="button"
+            className={`player-mode${silent ? ' is-active' : ''}`}
+            onClick={toggleMute}
+            aria-label={silent ? 'Unmute' : 'Mute'}
+            title={silent ? 'Unmute' : 'Mute'}
+          >
+            {silent ? <IconVolumeMuted size={16} /> : <IconVolume size={16} />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={volume}
+            onChange={(event) => setVolume(Number(event.target.value))}
+            style={{ '--seek': `${volume * 100}%` } as CSSProperties}
+            aria-label="Volume"
+          />
+        </div>
+        <button className="icon-btn player-close" onClick={close} aria-label="Close player">
+          <IconClose />
+        </button>
+      </div>
     </div>
   );
 }

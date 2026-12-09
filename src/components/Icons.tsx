@@ -192,3 +192,43 @@ export const IconRepeat = ({ size = 16, className }: IconProps) => (
     <path d="M20.5 13v1.5a2.5 2.5 0 0 1-2.5 2.5H3.5" />
   </svg>
 );
+
+export const IconVolume = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M4 9.5v5h3.4l4.6 3.8V5.7L7.4 9.5z" fill="currentColor" stroke="none" />
+    <path d="M15.5 9.2a4 4 0 0 1 0 5.6" />
+    <path d="M18.2 6.6a7.6 7.6 0 0 1 0 10.8" />
+  </svg>
+);
+
+export const IconVolumeMuted = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M4 9.5v5h3.4l4.6 3.8V5.7L7.4 9.5z" fill="currentColor" stroke="none" />
+    <path d="m16 9.5 5 5M21 9.5l-5 5" />
+  </svg>
+);
+
+export const IconSubtitles = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <path d="M7 10h5M7 14h4M14.5 10H17M13 14h4" />
+  </svg>
+);
+
+export const IconExpand = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M9 4H4v5" />
+    <path d="M15 4h5v5" />
+    <path d="M9 20H4v-5" />
+    <path d="M15 20h5v-5" />
+  </svg>
+);
+
+export const IconCollapse = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M4 9h5V4" />
+    <path d="M20 9h-5V4" />
+    <path d="M4 15h5v5" />
+    <path d="M20 15h-5v5" />
+  </svg>
+);

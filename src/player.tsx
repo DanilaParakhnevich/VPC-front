@@ -12,9 +12,9 @@ interface PlayerValue {
   progress: number;
   duration: number;
   error: string | null;
-  captions: string | null;
-  captionsAvailable: boolean;
-  captionsEnabled: boolean;
+  cues: Cue[];
+  volume: number;
+  muted: boolean;
   repeatMode: RepeatMode;
   shuffle: boolean;
   play: (trackId: number, queue?: number[]) => void;
@@ -22,7 +22,8 @@ interface PlayerValue {
   next: () => void;
   previous: () => void;
   seek: (seconds: number) => void;
-  toggleCaptions: () => void;
+  setVolume: (value: number) => void;
+  toggleMute: () => void;
   toggleRepeat: () => void;
   toggleShuffle: () => void;
   close: () => void;
@@ -119,7 +120,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [cues, setCues] = useState<Cue[]>([]);
-  const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [volume, setVolumeState] = useState(() => {
+    try {
+      const raw = localStorage.getItem('vpc-volume');
+      const parsed = raw === null ? 1 : Number(raw);
+      return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [muted, setMuted] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('OFF');
   const [shuffle, setShuffle] = useState(false);
 
@@ -136,6 +146,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     mediaHost.classList.toggle('is-visible', isVideo);
   }, [mediaHost, isVideo]);
+
+  useEffect(() => {
+    audio.volume = volume;
+    audio.muted = muted;
+    try {
+      localStorage.setItem('vpc-volume', String(volume));
+    } catch {
+      // storage can be unavailable in private mode; the slider still works for this session
+    }
+  }, [audio, volume, muted]);
 
   const wantPlay = useRef(false);
   const retried = useRef<number | null>(null);
@@ -484,17 +504,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
   }, [audio, attemptPlay, pushState]);
 
-  const toggleCaptions = useCallback(() => setCaptionsEnabled((enabled) => !enabled), []);
+  const setVolume = useCallback((value: number) => {
+    const next = Math.min(1, Math.max(0, value));
+    setVolumeState(next);
+    if (next > 0) setMuted(false);
+  }, []);
+  const toggleMute = useCallback(() => setMuted((value) => !value), []);
   const toggleRepeat = useCallback(
     () => setRepeatMode((mode) => (mode === 'OFF' ? 'ALL' : mode === 'ALL' ? 'ONE' : 'OFF')),
     [],
   );
   const toggleShuffle = useCallback(() => setShuffle((value) => !value), []);
-
-  const captionsAvailable = cues.length > 0;
-  const captions = captionsEnabled
-    ? cues.find((cue) => progress >= cue.start && progress <= cue.end)?.text ?? null
-    : null;
 
   useEffect(() => () => audio.pause(), [audio]);
 
@@ -506,9 +526,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       progress,
       duration,
       error,
-      captions,
-      captionsAvailable,
-      captionsEnabled,
+      cues,
+      volume,
+      muted,
       repeatMode,
       shuffle,
       play,
@@ -516,7 +536,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       next,
       previous,
       seek,
-      toggleCaptions,
+      setVolume,
+      toggleMute,
       toggleRepeat,
       toggleShuffle,
       close,
@@ -528,9 +549,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       progress,
       duration,
       error,
-      captions,
-      captionsAvailable,
-      captionsEnabled,
+      cues,
+      volume,
+      muted,
       repeatMode,
       shuffle,
       play,
@@ -538,7 +559,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       next,
       previous,
       seek,
-      toggleCaptions,
+      setVolume,
+      toggleMute,
       toggleRepeat,
       toggleShuffle,
       close,

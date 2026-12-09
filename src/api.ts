@@ -33,7 +33,6 @@ export class ApiError extends Error {
 
 export interface TrackDraft {
   title: string;
-  duration: number;
   bandIds: number[];
   genreIds: number[];
   collectionId: number | null;
@@ -538,7 +537,6 @@ export const api = {
 
     const body = {
       title,
-      duration: draft.duration,
       bandIds: draft.bandIds,
       genreIds: draft.genreIds,
       collectionIds: draft.collectionId ? [draft.collectionId] : [],
@@ -592,7 +590,7 @@ export const api = {
         await request(`/api/tracks/${id}/media`, {
           method: 'PUT',
           token,
-          body: { audioKey, subtitleKey, duration: draft.duration },
+          body: { audioKey, subtitleKey },
         });
       }
       await request(`/api/tracks/${id}`, { method: 'PUT', token, body });
@@ -633,7 +631,7 @@ export const api = {
       await request(`/api/tracks/${trackId}/media`, {
         method: 'PUT',
         token,
-        body: { audioKey: uploads.audioKey, subtitleKey, duration: draft.duration },
+        body: { audioKey: uploads.audioKey, subtitleKey },
       });
     } catch (cause) {
       await request(`/api/tracks/${trackId}`, { method: 'DELETE', token }).catch(() => undefined);

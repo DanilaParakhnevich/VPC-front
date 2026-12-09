@@ -18,12 +18,14 @@ Photos and the Video shelf are placeholders for now — music comes first, thoug
 - JWT login and registration, profile and account editing.
 - Library: tracks, artists, albums, singles/EPs, demo albums, genres.
 - Artist profiles carry genres and lineup links, managed from the band side.
-- Player: play/pause, seeking, queue, shuffle, repeat (off / queue / one), streaming with Range requests; streamed WebVTT subtitles with a CC toggle and a caption overlay. Tracks with a video file show a video preview, with the same controls.
+- Player: play/pause, seeking, queue, volume with mute, shuffle, repeat (off / queue / one), streaming with Range requests. Tracks with a video file show a video preview, with the same controls.
+- Subtitles live in a collapsible right-side panel (the CC button): a synced list of WebVTT lines where the current line is highlighted, any line jumps playback, and the panel opens full-window for a quieter read. Clicking a line seeks; the panel follows the track.
 - Playback state sync via `/api/me/playback-state`: the queue, current track and position are restored on the next visit and pushed every few seconds (plus on pause, track change and tab close).
-- Track upload: audio or video file plus optional WebVTT subtitles (presign → S3 → attach via `PUT /api/tracks/{id}/media`), with upload progress via XHR; every track must name an artist and a release of any type. A new track is never created without media.
+- Track upload: audio or video file plus optional WebVTT subtitles (presign → S3 → attach via `PUT /api/tracks/{id}/media`), with upload progress via XHR; every track must name an artist and a release of any type. The gateway computes each track's duration from the uploaded file, so the form asks for no timing at all. A new track is never created without media.
 - Releases can be assembled in one pass: the release form has its own collapsible track uploader, so a full album can be posted without leaving the modal.
 - Artists, genres and releases can be created right inside the track form, then pick up instantly in the selects.
 - Detail pages remember how you got there — the back link returns to the previous page (for example, an album opened from an artist goes back to that artist), falling back to the section list on direct visits.
+- The left sidebar collapses to the screen edge and reopens from its edge tab; the account menu and section switcher live inside it, leaving the content full-width.
 - Manage keeps the API's vocabulary: a band is the artist on a release, musicians are the people inside it.
 - Genres, musicians and tracks are picked through searchable lists, so long catalogues stay usable.
 - Track editing can replace audio and subtitles, or clear the text entirely, without touching the metadata.

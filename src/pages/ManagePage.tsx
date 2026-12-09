@@ -15,7 +15,6 @@ import { MultiPicker } from '../components/MultiPicker';
 import { PageHead } from '../components/PageHead';
 import { Select } from '../components/Select';
 import { formatDate, formatDuration } from '../lib/format';
-import { probeMediaDuration } from '../lib/media';
 import { useLibrary } from '../library';
 import type { Band, Collection, CollectionType, Genre, Musician, Track } from '../types';
 
@@ -551,19 +550,6 @@ function describeRelease(
   return artists || 'No artist yet';
 }
 
-function parseDuration(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (/^\d+$/.test(trimmed)) {
-    const seconds = Number(trimmed);
-    return seconds > 0 ? seconds : null;
-  }
-  const match = trimmed.match(/^(\d+):([0-5]?\d)$/);
-  if (!match) return null;
-  const seconds = Number(match[1]) * 60 + Number(match[2]);
-  return seconds > 0 ? seconds : null;
-}
-
 interface TrackFormProps {
   initial?: Track;
   currentAlbumId?: number;
@@ -590,7 +576,6 @@ function TrackForm({
   onCreateCollection,
 }: TrackFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '');
-  const [duration, setDuration] = useState(initial ? formatDuration(initial.duration) : '');
   const [bandId, setBandId] = useState(String(initial?.bandIds[0] ?? bands[0]?.id ?? ''));
   const [genreIds, setGenreIds] = useState<number[]>(initial?.genreIds ?? []);
   const [collectionId, setCollectionId] = useState(String(currentAlbumId ?? albums[0]?.id ?? ''));
@@ -655,16 +640,10 @@ function TrackForm({
   const chooseAudio = (file: File | null) => {
     setAudioFile(file);
     setError(null);
-    if (!file) return;
-    void probeMediaDuration(file).then((seconds) => {
-      if (seconds !== null) setDuration(formatDuration(seconds));
-      else setError('Could not read that media file. Try another format.');
-    });
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const seconds = parseDuration(duration);
     if (!title.trim()) {
       setError('A track needs a title.');
       return;
@@ -675,10 +654,6 @@ function TrackForm({
     }
     if (!collectionId) {
       setError('Choose the release this track belongs to.');
-      return;
-    }
-    if (!seconds) {
-      setError('Duration should look like 4:32 (or seconds).');
       return;
     }
     if (!initial && !audioFile) {
@@ -695,7 +670,6 @@ function TrackForm({
     try {
       await onSubmit({
         title,
-        duration: seconds,
         bandIds: [Number(bandId)],
         genreIds,
         collectionId: collectionId ? Number(collectionId) : null,
@@ -719,31 +693,18 @@ function TrackForm({
       wide
     >
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="track-title">Title</label>
-            <input
-              id="track-title"
-              className="input"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="So What"
-              maxLength={255}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="track-duration">Duration</label>
-            <input
-              id="track-duration"
-              className="input"
-              value={duration}
-              onChange={(event) => setDuration(event.target.value)}
-              placeholder="4:32"
-              required
-            />
-          </div>
+        <div className="field">
+          <label htmlFor="track-title">Title</label>
+          <input
+            id="track-title"
+            className="input"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="So What"
+            maxLength={255}
+            autoFocus
+            required
+          />
         </div>
 
         <div className="form-row">
@@ -903,7 +864,7 @@ function TrackForm({
                   ? initial.trackPathId
                     ? 'Media is attached. Choose a file only to replace it.'
                     : 'No media attached yet. Choose a file to add playback.'
-                  : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. Duration is read from the file.'}
+                  : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. The gateway reads the duration.'}
             </span>
           </div>
           <div className="field">
@@ -995,7 +956,6 @@ function ReleaseForm({
   const [collectionType, setCollectionType] = useState<CollectionType>(initial?.collectionType ?? 'ALBUM');
   const [trackIds, setTrackIds] = useState<number[]>(initial?.trackIds ?? []);
   const [trackTitle, setTrackTitle] = useState('');
-  const [trackDuration, setTrackDuration] = useState('');
   const [trackBandId, setTrackBandId] = useState(String(bands[0]?.id ?? ''));
   const [trackGenreIds, setTrackGenreIds] = useState<number[]>([]);
   const [trackAudio, setTrackAudio] = useState<File | null>(null);
@@ -1033,16 +993,10 @@ function ReleaseForm({
   const chooseTrackAudio = (file: File | null) => {
     setTrackAudio(file);
     setTrackError(null);
-    if (!file) return;
-    void probeMediaDuration(file).then((seconds) => {
-      if (seconds !== null) setTrackDuration(formatDuration(seconds));
-      else setTrackError('Could not read that media file. Try another format.');
-    });
   };
 
   const addTrack = async () => {
     if (addingTrack) return;
-    const seconds = parseDuration(trackDuration);
     if (!title.trim()) {
       setTrackError('Give the release a title before adding tracks.');
       return;
@@ -1053,10 +1007,6 @@ function ReleaseForm({
     }
     if (!trackBandId) {
       setTrackError('Choose the band this track belongs to.');
-      return;
-    }
-    if (!seconds) {
-      setTrackError('Duration should look like 4:32 (or seconds).');
       return;
     }
     if (!trackAudio) {
@@ -1073,7 +1023,6 @@ function ReleaseForm({
       const createdTitle = trackTitle.trim();
       const trackId = await onCreateTrack({
         title: createdTitle,
-        duration: seconds,
         bandIds: [Number(trackBandId)],
         genreIds: trackGenreIds,
         collectionId: savedId,
@@ -1085,7 +1034,6 @@ function ReleaseForm({
       const nextIds = [...trackIds, trackId];
       setTrackIds(nextIds);
       setTrackTitle('');
-      setTrackDuration('');
       setTrackAudio(null);
       setTrackGenreIds([]);
       setFileKey((key) => key + 1);
@@ -1173,40 +1121,22 @@ function ReleaseForm({
         <details className="form-more">
           <summary>Add a track to this release</summary>
           <div className="form-grid">
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="release-track-title">Track title</label>
-                <input
-                  id="release-track-title"
-                  className="input"
-                  value={trackTitle}
-                  onChange={(event) => setTrackTitle(event.target.value)}
-                  placeholder="So What"
-                  maxLength={255}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void addTrack();
-                    }
-                  }}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="release-track-duration">Duration</label>
-                <input
-                  id="release-track-duration"
-                  className="input"
-                  value={trackDuration}
-                  onChange={(event) => setTrackDuration(event.target.value)}
-                  placeholder="4:32"
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void addTrack();
-                    }
-                  }}
-                />
-              </div>
+            <div className="field">
+              <label htmlFor="release-track-title">Track title</label>
+              <input
+                id="release-track-title"
+                className="input"
+                value={trackTitle}
+                onChange={(event) => setTrackTitle(event.target.value)}
+                placeholder="So What"
+                maxLength={255}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void addTrack();
+                  }
+                }}
+              />
             </div>
 
             <div className="form-row">
@@ -1233,7 +1163,7 @@ function ReleaseForm({
                 <span className="hint">
                   {trackAudio
                     ? `Selected: ${trackAudio.name}`
-                    : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. Duration is read from the file.'}
+                    : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. The gateway reads the duration.'}
                 </span>
               </div>
             </div>

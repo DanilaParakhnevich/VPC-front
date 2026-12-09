@@ -5,6 +5,7 @@ import { useLibrary } from '../library';
 import { Cover } from './Cover';
 import { PlayerBar } from './PlayerBar';
 import { Select } from './Select';
+import { SubtitlesPanel } from './SubtitlesPanel';
 import {
   IconChevron,
   IconDisc,
@@ -55,6 +56,14 @@ export function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subtitlesOpen, setSubtitlesOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('vpc-sidebar') === 'collapsed';
+    } catch {
+      return false;
+    }
+  });
   const menuRef = useRef<HTMLDivElement>(null);
 
   const section: Section =
@@ -88,6 +97,14 @@ export function Layout() {
   }, [location.pathname]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem('vpc-sidebar', sidebarCollapsed ? 'collapsed' : 'open');
+    } catch {
+      // storage may be unavailable; the toggle still works for this session
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
     if (!menuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
@@ -112,61 +129,32 @@ export function Layout() {
   };
 
   return (
-    <div className="shell">
+    <div
+      className={`shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}${
+        subtitlesOpen ? ' panel-open' : ''
+      }`}
+    >
       <aside className="sidebar">
-        <div className="brand">
-          <span className="mark" aria-hidden="true" />
-          <div>
-            <p className="brand-name">VPC</p>
-            <p className="brand-sub">Virtual Private Collection</p>
-          </div>
-        </div>
-
-        <nav className="nav" aria-label={`${currentSection.label} navigation`}>
-          <p className="nav-label">{currentSection.label}</p>
-          {navItems.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}>
-              <Icon />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-          {section === 'music' && playlists.length > 0 && (
-            <div className="nav-playlists">
-              {playlists.map((playlist) => (
-                <NavLink
-                  key={playlist.id}
-                  to={`/playlists/${playlist.id}`}
-                  className={({ isActive }) => `nav-playlist${isActive ? ' is-active' : ''}`}
-                >
-                  <span className="nav-playlist-name">{playlist.title}</span>
-                  <span className="nav-playlist-count">{playlist.trackCount}</span>
-                </NavLink>
-              ))}
+        <div className="sidebar-head">
+          <div className="brand">
+            <span className="mark" aria-hidden="true" />
+            <div>
+              <p className="brand-name">VPC</p>
+              <p className="brand-sub">Virtual Private Collection</p>
             </div>
-          )}
-          {navItems.length === 0 && (
-            <p className="nav-note">
-              {currentSection.label} gets its own shelf later. Music stays one switch away.
-            </p>
-          )}
-        </nav>
-
-        <div className="sidebar-foot">
-          {section === 'music' ? (
-            <p>
-              {tracks.length} tracks · {collections.length} releases · {bands.length} artists
-            </p>
-          ) : section === 'moderating' ? (
-            <p>Catalog tools · {user?.role.toLowerCase()} access</p>
-          ) : (
-            <p>{currentSection.label} section · reserved for later</p>
-          )}
-          <p className="sidebar-note">Library and playlists · synced with the gateway</p>
+          </div>
+          <button
+            type="button"
+            className="sidebar-collapse"
+            onClick={() => setSidebarCollapsed(true)}
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+          >
+            <IconChevron size={14} />
+          </button>
         </div>
-      </aside>
 
-      <div className="main">
-        <header className="topbar">
+        <div className="sidebar-account">
           <div className="account-menu" ref={menuRef}>
             <button
               type="button"
@@ -220,14 +208,74 @@ export function Layout() {
               if (target) navigate(target.to);
             }}
           />
-        </header>
+        </div>
 
+        <nav className="nav" aria-label={`${currentSection.label} navigation`}>
+          <p className="nav-label">{currentSection.label}</p>
+          {navItems.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}>
+              <Icon />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+          {section === 'music' && playlists.length > 0 && (
+            <div className="nav-playlists">
+              {playlists.map((playlist) => (
+                <NavLink
+                  key={playlist.id}
+                  to={`/playlists/${playlist.id}`}
+                  className={({ isActive }) => `nav-playlist${isActive ? ' is-active' : ''}`}
+                >
+                  <span className="nav-playlist-name">{playlist.title}</span>
+                  <span className="nav-playlist-count">{playlist.trackCount}</span>
+                </NavLink>
+              ))}
+            </div>
+          )}
+          {navItems.length === 0 && (
+            <p className="nav-note">
+              {currentSection.label} gets its own shelf later. Music stays one switch away.
+            </p>
+          )}
+        </nav>
+
+        <div className="sidebar-foot">
+          {section === 'music' ? (
+            <p>
+              {tracks.length} tracks · {collections.length} releases · {bands.length} artists
+            </p>
+          ) : section === 'moderating' ? (
+            <p>Catalog tools · {user?.role.toLowerCase()} access</p>
+          ) : (
+            <p>{currentSection.label} section · reserved for later</p>
+          )}
+          <p className="sidebar-note">Library and playlists · synced with the gateway</p>
+        </div>
+      </aside>
+
+      {sidebarCollapsed && (
+        <button
+          type="button"
+          className="sidebar-reopen"
+          onClick={() => setSidebarCollapsed(false)}
+          aria-label="Open sidebar"
+          title="Open sidebar"
+        >
+          <IconChevron size={13} />
+        </button>
+      )}
+
+      <div className="main">
         <main className="content">
           <Outlet />
         </main>
       </div>
 
-      <PlayerBar />
+      <SubtitlesPanel open={subtitlesOpen} onClose={() => setSubtitlesOpen(false)} />
+      <PlayerBar
+        subtitlesOpen={subtitlesOpen}
+        onToggleSubtitles={() => setSubtitlesOpen((open) => !open)}
+      />
     </div>
   );
 }
