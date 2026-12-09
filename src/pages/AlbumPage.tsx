@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { BackLink } from '../components/BackLink';
 import { collectionTypeLabel } from '../components/AlbumCard';
 import { Cover } from '../components/Cover';
 import { IconPlay } from '../components/Icons';
@@ -38,9 +39,7 @@ export function AlbumPage() {
 
   return (
     <>
-      <Link className="back-link" to="/albums">
-        ← All releases
-      </Link>
+      <BackLink to="/albums">All releases</BackLink>
 
       <div className="detail-head">
         <Cover

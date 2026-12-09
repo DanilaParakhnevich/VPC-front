@@ -42,6 +42,7 @@ export interface TrackDraft {
   removeSubtitles?: boolean;
   trackPathId?: string | null;
   subtitlePathId?: string | null;
+  onProgress?: (fraction: number) => void;
 }
 
 export interface PlaylistPatch {
@@ -404,7 +405,7 @@ async function fetchAll<T>(
 
 // ---------- Upload / stream helpers ----------
 
-function audioContentType(file: File): string {
+function mediaContentType(file: File): string {
   const supported = new Set([
     'audio/mpeg',
     'audio/mp4',
@@ -412,6 +413,8 @@ function audioContentType(file: File): string {
     'audio/x-flac',
     'audio/wav',
     'audio/ogg',
+    'video/mp4',
+    'video/webm',
   ]);
   if (supported.has(file.type)) return file.type;
   const extension = file.name.split('.').pop()?.toLowerCase();
@@ -426,21 +429,38 @@ function audioContentType(file: File): string {
       return 'audio/wav';
     case 'ogg':
       return 'audio/ogg';
+    case 'mp4':
+      return 'video/mp4';
+    case 'webm':
+      return 'video/webm';
     default:
       return 'audio/mpeg';
   }
 }
 
-async function putToStorage(url: string, body: Blob | string, contentType: string) {
-  let response: Response;
-  try {
-    response = await fetch(url, { method: 'PUT', headers: { 'Content-Type': contentType }, body });
-  } catch {
-    throw new Error('Upload to storage failed. Check that the media service is reachable.');
-  }
-  if (!response.ok) {
-    throw new Error(`Upload to storage failed (${response.status}).`);
-  }
+function putToStorage(
+  url: string,
+  body: Blob | string,
+  contentType: string,
+  onProgress?: (fraction: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('PUT', url);
+    request.setRequestHeader('Content-Type', contentType);
+    if (onProgress) {
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(event.loaded / event.total);
+      };
+    }
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) resolve();
+      else reject(new Error(`Upload to storage failed (${request.status}).`));
+    };
+    request.onerror = () =>
+      reject(new Error('Upload to storage failed. Check that the media service is reachable.'));
+    request.send(body);
+  });
 }
 
 // ---------- API ----------
@@ -510,7 +530,7 @@ export const api = {
     clearSession();
   },
 
-  async saveTrack(token: string, draft: TrackDraft, id?: number): Promise<void> {
+  async saveTrack(token: string, draft: TrackDraft, id?: number): Promise<number> {
     const title = draft.title.trim();
     if (!title) throw new Error('A track needs a title.');
     if (!draft.bandIds.length) throw new Error('Assign the track to an artist.');
@@ -539,7 +559,7 @@ export const api = {
         let subtitleKey: string | null = draft.subtitlePathId ?? null;
 
         if (draft.audioFile || subtitleText !== null) {
-          const contentType = draft.audioFile ? audioContentType(draft.audioFile) : 'audio/mpeg';
+          const contentType = draft.audioFile ? mediaContentType(draft.audioFile) : 'audio/mpeg';
           const uploads = await request<UploadUrls>(
             `/api/tracks/${id}/upload-url?contentType=${encodeURIComponent(contentType)}&withSubtitles=${subtitleText !== null}`,
             { method: 'POST', token },
@@ -548,7 +568,12 @@ export const api = {
             if (!uploads.audioUploadUrl) {
               throw new Error('The media service did not return upload URLs. Try again.');
             }
-            await putToStorage(uploads.audioUploadUrl, draft.audioFile, uploads.audioContentType);
+            await putToStorage(
+              uploads.audioUploadUrl,
+              draft.audioFile,
+              uploads.audioContentType,
+              draft.onProgress,
+            );
             audioKey = uploads.audioKey;
           }
           if (subtitleText !== null) {
@@ -562,7 +587,7 @@ export const api = {
         if (draft.removeSubtitles) subtitleKey = null;
 
         if (!audioKey) {
-          throw new Error('This track has no audio yet; attach an audio file first.');
+          throw new Error('This track has no media yet; attach an audio or video file first.');
         }
         await request(`/api/tracks/${id}/media`, {
           method: 'PUT',
@@ -571,37 +596,50 @@ export const api = {
         });
       }
       await request(`/api/tracks/${id}`, { method: 'PUT', token, body });
-      return;
+      return id;
+    }
+
+    if (!draft.audioFile) {
+      throw new Error('Attach an audio or video file before saving a new track.');
     }
 
     const created = await request<Raw>('/api/tracks', { method: 'POST', token, body });
     const trackId = Number(created.id);
     if (!Number.isFinite(trackId)) throw new Error('The server did not return the new track id.');
 
-    if (!draft.audioFile) return;
-
-    const contentType = audioContentType(draft.audioFile);
-    const uploads = await request<UploadUrls>(
-      `/api/tracks/${trackId}/upload-url?contentType=${encodeURIComponent(contentType)}&withSubtitles=${subtitleText !== null}`,
-      { method: 'POST', token },
-    );
-    if (!uploads.audioUploadUrl) {
-      throw new Error('The media service did not return upload URLs. Try again.');
-    }
-    await putToStorage(uploads.audioUploadUrl, draft.audioFile, uploads.audioContentType);
-    let subtitleKey: string | null = null;
-    if (subtitleText !== null) {
-      if (!uploads.subtitlesUploadUrl) {
+    try {
+      const contentType = mediaContentType(draft.audioFile);
+      const uploads = await request<UploadUrls>(
+        `/api/tracks/${trackId}/upload-url?contentType=${encodeURIComponent(contentType)}&withSubtitles=${subtitleText !== null}`,
+        { method: 'POST', token },
+      );
+      if (!uploads.audioUploadUrl) {
         throw new Error('The media service did not return upload URLs. Try again.');
       }
-      await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
-      subtitleKey = uploads.subtitlesKey;
+      await putToStorage(
+        uploads.audioUploadUrl,
+        draft.audioFile,
+        uploads.audioContentType,
+        draft.onProgress,
+      );
+      let subtitleKey: string | null = null;
+      if (subtitleText !== null) {
+        if (!uploads.subtitlesUploadUrl) {
+          throw new Error('The media service did not return upload URLs. Try again.');
+        }
+        await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
+        subtitleKey = uploads.subtitlesKey;
+      }
+      await request(`/api/tracks/${trackId}/media`, {
+        method: 'PUT',
+        token,
+        body: { audioKey: uploads.audioKey, subtitleKey, duration: draft.duration },
+      });
+    } catch (cause) {
+      await request(`/api/tracks/${trackId}`, { method: 'DELETE', token }).catch(() => undefined);
+      throw cause;
     }
-    await request(`/api/tracks/${trackId}/media`, {
-      method: 'PUT',
-      token,
-      body: { audioKey: uploads.audioKey, subtitleKey, duration: draft.duration },
-    });
+    return trackId;
   },
 
   async saveCollection(token: string, draft: CollectionDraft, id?: number): Promise<number> {

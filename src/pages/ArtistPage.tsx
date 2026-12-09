@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { AlbumCard } from '../components/AlbumCard';
+import { BackLink } from '../components/BackLink';
 import { Cover } from '../components/Cover';
 import { IconPlay } from '../components/Icons';
 import { TrackRow } from '../components/TrackRow';
@@ -34,9 +35,7 @@ export function ArtistPage() {
 
   return (
     <>
-      <Link className="back-link" to="/artists">
-        ← All artists
-      </Link>
+      <BackLink to="/artists">All artists</BackLink>
 
       <div className="detail-head">
         <Cover

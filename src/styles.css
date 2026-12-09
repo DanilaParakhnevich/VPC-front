@@ -971,6 +971,10 @@ button {
   font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
 }
 
 .back-link:hover {
@@ -2022,6 +2026,28 @@ button {
   border-top: 1px solid var(--line-strong);
 }
 
+.player-video-host {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  z-index: 30;
+  display: none;
+  pointer-events: none;
+}
+
+.player-video-host.is-visible {
+  display: block;
+}
+
+.player-video {
+  display: block;
+  width: min(360px, 40vw);
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: #000;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
 .player-track {
   display: flex;
   align-items: center;
@@ -2891,6 +2917,15 @@ input[type='range']::-moz-range-thumb {
     position: absolute;
     top: 6px;
     right: 6px;
+  }
+
+  .player-video-host {
+    right: 12px;
+    bottom: 86px;
+  }
+
+  .player-video {
+    width: min(280px, 72vw);
   }
 
   .account-trigger .badge-role {

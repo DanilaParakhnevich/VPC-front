@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type PlaylistDraft } from '../api';
 import { useAuth } from '../auth';
+import { BackLink } from '../components/BackLink';
 import { Cover } from '../components/Cover';
 import { IconPencil, IconPlay, IconPlus, IconSearch, IconTrash } from '../components/Icons';
 import { Modal } from '../components/Modal';
@@ -123,9 +124,7 @@ export function PlaylistPage() {
 
   return (
     <>
-      <Link className="back-link" to="/playlists">
-        ← All playlists
-      </Link>
+      <BackLink to="/playlists">All playlists</BackLink>
 
       <div className="detail-head">
         <Cover

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, ApiError } from './api';
 import { useAuth } from './auth';
 import { useLibrary } from './library';
+import { isVideoSource } from './lib/media';
 import type { RepeatMode, Track } from './types';
 
 interface PlayerValue {
@@ -85,7 +86,7 @@ async function resolveStream(trackId: number, token: string): Promise<CachedStre
 
 function playbackError(cause: unknown): string {
   if (cause instanceof ApiError) {
-    if (cause.status === 404) return 'No audio has been uploaded for this track yet.';
+    if (cause.status === 404) return 'No media has been uploaded for this track yet.';
     return cause.message;
   }
   return cause instanceof Error ? cause.message : 'Could not start playback.';
@@ -96,9 +97,17 @@ const PlayerContext = createContext<PlayerValue | null>(null);
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth();
   const { trackById } = useLibrary();
+  const [mediaHost] = useState(() => {
+    const host = document.createElement('div');
+    host.className = 'player-video-host';
+    return host;
+  });
   const [audio] = useState(() => {
-    const element = new Audio();
+    // A single <video> element plays both audio and video media.
+    const element = document.createElement('video');
     element.preload = 'metadata';
+    element.playsInline = true;
+    element.className = 'player-video';
     return element;
   });
   const [queue, setQueue] = useState<number[]>([]);
@@ -116,6 +125,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const currentId = queue[index] ?? null;
   const current = currentId !== null ? trackById.get(currentId) ?? null : null;
+  const isVideo = isVideoSource(current?.trackPathId);
+
+  useEffect(() => {
+    mediaHost.appendChild(audio);
+    document.body.appendChild(mediaHost);
+    return () => mediaHost.remove();
+  }, [mediaHost, audio]);
+
+  useEffect(() => {
+    mediaHost.classList.toggle('is-visible', isVideo);
+  }, [mediaHost, isVideo]);
 
   const wantPlay = useRef(false);
   const retried = useRef<number | null>(null);
@@ -222,6 +242,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       setQueue(resolved);
       setIndex(Math.max(0, resolved.indexOf(trackId)));
+      pendingSeek.current = null;
     },
     [audio, attemptPlay, currentId],
   );
@@ -231,6 +252,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (audio.paused) {
       wantPlay.current = true;
       if (!audio.getAttribute('src') || error) {
+        if (audio.currentTime > 0 && pendingSeek.current === null) {
+          pendingSeek.current = audio.currentTime;
+        }
         retried.current = null;
         streamCache.delete(current.id);
         setError(null);
@@ -245,6 +269,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const next = useCallback(() => {
     setError(null);
+    pendingSeek.current = null;
     if (shuffle && queue.length > 1) {
       let target = index;
       while (target === index) target = Math.floor(Math.random() * queue.length);
@@ -271,6 +296,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return;
     }
     wantPlay.current = true;
+    pendingSeek.current = null;
     setIndex(index - 1);
   }, [audio, index]);
 
@@ -290,6 +316,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.load();
     wantPlay.current = false;
     retried.current = null;
+    pendingSeek.current = null;
     setQueue([]);
     setIndex(0);
     setProgress(0);
@@ -419,10 +446,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const trackId = activeId.current;
       if (trackId === null || !audio.getAttribute('src')) return;
       if (retried.current === trackId) {
+        pendingSeek.current = null;
         setError('Playback failed for this track.');
         setLoading(false);
         setPlaying(false);
         return;
+      }
+      if (audio.currentTime > 0 && pendingSeek.current === null) {
+        pendingSeek.current = audio.currentTime;
       }
       retried.current = trackId;
       streamCache.delete(trackId);

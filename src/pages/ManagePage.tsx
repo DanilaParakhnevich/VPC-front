@@ -15,6 +15,7 @@ import { MultiPicker } from '../components/MultiPicker';
 import { PageHead } from '../components/PageHead';
 import { Select } from '../components/Select';
 import { formatDate, formatDuration } from '../lib/format';
+import { probeMediaDuration } from '../lib/media';
 import { useLibrary } from '../library';
 import type { Band, Collection, CollectionType, Genre, Musician, Track } from '../types';
 
@@ -103,11 +104,23 @@ export function ManagePage() {
     setEditor(null);
   };
 
-  const saveRelease = async (draft: CollectionDraft, id?: number) => {
+  const persistRelease = async (draft: CollectionDraft, id?: number) => {
     if (!token) throw new Error('You are not signed in.');
-    await api.saveCollection(token, draft, id);
+    const releaseId = await api.saveCollection(token, draft, id);
     await reload();
+    return releaseId;
+  };
+
+  const saveRelease = async (draft: CollectionDraft, id?: number) => {
+    await persistRelease(draft, id);
     setEditor(null);
+  };
+
+  const addTrackToRelease = async (draft: TrackDraft) => {
+    if (!token) throw new Error('You are not signed in.');
+    const trackId = await api.saveTrack(token, draft);
+    await reload();
+    return trackId;
   };
 
   const saveArtist = async (draft: BandDraft, id?: number) => {
@@ -453,8 +466,12 @@ export function ManagePage() {
           initial={editingRelease}
           tracks={tracks}
           bands={bands}
+          genres={library.genres}
           onClose={() => setEditor(null)}
-          onSubmit={(draft) => saveRelease(draft, editingRelease?.id)}
+          onSubmit={(draft, id) => saveRelease(draft, id ?? editingRelease?.id)}
+          ensureRelease={persistRelease}
+          onCreateTrack={addTrackToRelease}
+          onCreateGenre={quickCreateGenre}
         />
       )}
 
@@ -591,6 +608,7 @@ function TrackForm({
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   const failureText = (cause: unknown, fallback: string) =>
     cause instanceof Error ? cause.message : fallback;
@@ -638,20 +656,10 @@ function TrackForm({
     setAudioFile(file);
     setError(null);
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    const probe = new Audio();
-    probe.preload = 'metadata';
-    probe.src = url;
-    probe.onloadedmetadata = () => {
-      if (Number.isFinite(probe.duration) && probe.duration > 0) {
-        setDuration(formatDuration(Math.round(probe.duration)));
-      }
-      URL.revokeObjectURL(url);
-    };
-    probe.onerror = () => {
-      URL.revokeObjectURL(url);
-      setError('Could not read that audio file. Try another format.');
-    };
+    void probeMediaDuration(file).then((seconds) => {
+      if (seconds !== null) setDuration(formatDuration(seconds));
+      else setError('Could not read that media file. Try another format.');
+    });
   };
 
   const submit = async (event: FormEvent) => {
@@ -674,7 +682,7 @@ function TrackForm({
       return;
     }
     if (!initial && !audioFile) {
-      setError('Choose an audio file to upload.');
+      setError('Choose an audio or video file to upload.');
       return;
     }
     if (subtitleFile && !subtitleFile.name.toLowerCase().endsWith('.vtt')) {
@@ -683,6 +691,7 @@ function TrackForm({
     }
     setBusy(true);
     setError(null);
+    setUploadProgress(audioFile ? 0 : null);
     try {
       await onSubmit({
         title,
@@ -693,10 +702,12 @@ function TrackForm({
         audioFile,
         subtitleFile,
         removeSubtitles: Boolean(initial) && removeSubtitles && !subtitleFile,
+        onProgress: audioFile ? (fraction) => setUploadProgress(fraction) : undefined,
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the track.');
       setBusy(false);
+      setUploadProgress(null);
     }
   };
 
@@ -874,11 +885,13 @@ function TrackForm({
 
         <div className="form-row">
           <div className="field">
-            <label htmlFor="track-file">{initial ? 'Replace audio (optional)' : 'Audio file'}</label>
+            <label htmlFor="track-file">
+              {initial ? 'Replace audio or video (optional)' : 'Audio or video file'}
+            </label>
             <input
               id="track-file"
               type="file"
-              accept="audio/mpeg,audio/mp4,audio/flac,audio/x-flac,audio/wav,audio/ogg,.mp3,.m4a,.flac,.wav,.ogg"
+              accept="audio/mpeg,audio/mp4,audio/flac,audio/x-flac,audio/wav,audio/ogg,video/mp4,video/webm,.mp3,.m4a,.flac,.wav,.ogg,.mp4,.webm"
               className="input-file"
               onChange={(event) => chooseAudio(event.target.files?.[0] ?? null)}
               required={!initial}
@@ -888,9 +901,9 @@ function TrackForm({
                 ? `Selected: ${audioFile.name}`
                 : initial
                   ? initial.trackPathId
-                    ? 'Audio is attached. Choose a file only to replace it.'
-                    : 'No audio attached yet. Choose a file to add playback.'
-                  : 'MP3, M4A, FLAC, WAV or OGG. Duration is read from the file.'}
+                    ? 'Media is attached. Choose a file only to replace it.'
+                    : 'No media attached yet. Choose a file to add playback.'
+                  : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. Duration is read from the file.'}
             </span>
           </div>
           <div className="field">
@@ -934,9 +947,11 @@ function TrackForm({
         <div className="form-actions">
           <button className="btn btn-primary" disabled={busy}>
             {busy
-              ? initial
-                ? 'Saving…'
-                : 'Uploading…'
+              ? uploadProgress !== null
+                ? `Uploading… ${Math.round(uploadProgress * 100)}%`
+                : initial
+                  ? 'Saving…'
+                  : 'Uploading…'
               : initial
                 ? 'Save track'
                 : 'Upload track'}
@@ -954,16 +969,41 @@ interface ReleaseFormProps {
   initial?: Collection;
   tracks: Track[];
   bands: Band[];
+  genres: Genre[];
   onClose: () => void;
-  onSubmit: (draft: CollectionDraft) => Promise<void>;
+  onSubmit: (draft: CollectionDraft, id?: number) => Promise<void>;
+  ensureRelease: (draft: CollectionDraft, id?: number) => Promise<number>;
+  onCreateTrack: (draft: TrackDraft) => Promise<number>;
+  onCreateGenre: (title: string) => Promise<number>;
 }
 
-function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormProps) {
+function ReleaseForm({
+  initial,
+  tracks,
+  bands,
+  genres,
+  onClose,
+  onSubmit,
+  ensureRelease,
+  onCreateTrack,
+  onCreateGenre,
+}: ReleaseFormProps) {
+  const [releaseId, setReleaseId] = useState<number | undefined>(initial?.id);
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? '');
   const [collectionType, setCollectionType] = useState<CollectionType>(initial?.collectionType ?? 'ALBUM');
   const [trackIds, setTrackIds] = useState<number[]>(initial?.trackIds ?? []);
+  const [trackTitle, setTrackTitle] = useState('');
+  const [trackDuration, setTrackDuration] = useState('');
+  const [trackBandId, setTrackBandId] = useState(String(bands[0]?.id ?? ''));
+  const [trackGenreIds, setTrackGenreIds] = useState<number[]>([]);
+  const [trackAudio, setTrackAudio] = useState<File | null>(null);
+  const [fileKey, setFileKey] = useState(0);
+  const [addingTrack, setAddingTrack] = useState(false);
+  const [addProgress, setAddProgress] = useState<number | null>(null);
+  const [trackError, setTrackError] = useState<string | null>(null);
+  const [trackNotice, setTrackNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -977,6 +1017,92 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
       current.includes(trackId) ? current.filter((id) => id !== trackId) : [...current, trackId],
     );
 
+  const toggleTrackGenre = (genreId: number) =>
+    setTrackGenreIds((current) =>
+      current.includes(genreId) ? current.filter((id) => id !== genreId) : [...current, genreId],
+    );
+
+  const draftFor = (ids: number[]): CollectionDraft => ({
+    title,
+    description,
+    imageUrl,
+    collectionType,
+    trackIds: ids,
+  });
+
+  const chooseTrackAudio = (file: File | null) => {
+    setTrackAudio(file);
+    setTrackError(null);
+    if (!file) return;
+    void probeMediaDuration(file).then((seconds) => {
+      if (seconds !== null) setTrackDuration(formatDuration(seconds));
+      else setTrackError('Could not read that media file. Try another format.');
+    });
+  };
+
+  const addTrack = async () => {
+    if (addingTrack) return;
+    const seconds = parseDuration(trackDuration);
+    if (!title.trim()) {
+      setTrackError('Give the release a title before adding tracks.');
+      return;
+    }
+    if (!trackTitle.trim()) {
+      setTrackError('A track needs a title.');
+      return;
+    }
+    if (!trackBandId) {
+      setTrackError('Choose the band this track belongs to.');
+      return;
+    }
+    if (!seconds) {
+      setTrackError('Duration should look like 4:32 (or seconds).');
+      return;
+    }
+    if (!trackAudio) {
+      setTrackError('Choose an audio file to upload.');
+      return;
+    }
+    setAddingTrack(true);
+    setTrackError(null);
+    setTrackNotice(null);
+    setAddProgress(0);
+    try {
+      const savedId = releaseId ?? (await ensureRelease(draftFor(trackIds), undefined));
+      if (!releaseId) setReleaseId(savedId);
+      const createdTitle = trackTitle.trim();
+      const trackId = await onCreateTrack({
+        title: createdTitle,
+        duration: seconds,
+        bandIds: [Number(trackBandId)],
+        genreIds: trackGenreIds,
+        collectionId: savedId,
+        audioFile: trackAudio,
+        subtitleFile: null,
+        removeSubtitles: false,
+        onProgress: (fraction) => setAddProgress(fraction),
+      });
+      const nextIds = [...trackIds, trackId];
+      setTrackIds(nextIds);
+      setTrackTitle('');
+      setTrackDuration('');
+      setTrackAudio(null);
+      setTrackGenreIds([]);
+      setFileKey((key) => key + 1);
+      setTrackNotice(`Added “${createdTitle}” to this release.`);
+      try {
+        await ensureRelease(draftFor(nextIds), savedId);
+      } catch {
+        setTrackError('The track was added, but the release could not be updated. Save the release to retry.');
+      }
+    } catch (cause) {
+      setTrackError(cause instanceof Error ? cause.message : 'Could not add the track.');
+    } finally {
+      setAddingTrack(false);
+      setAddProgress(null);
+    }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!title.trim()) {
@@ -986,7 +1112,7 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ title, description, imageUrl, collectionType, trackIds });
+      await onSubmit({ title, description, imageUrl, collectionType, trackIds }, releaseId);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the release.');
       setBusy(false);
@@ -1036,10 +1162,119 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
             selectedIds={trackIds}
             onToggle={toggleTrack}
             placeholder="Search tracks…"
-            emptyText="No tracks yet — upload one first."
+            emptyText="No tracks yet — add one below."
           />
-          <span className="hint">The release takes its band from the attached tracks.</span>
+          <span className="hint">
+            The release takes its band from the attached tracks. Use the section below to upload new
+            tracks without leaving this form.
+          </span>
         </div>
+
+        <details className="form-more">
+          <summary>Add a track to this release</summary>
+          <div className="form-grid">
+            <div className="form-row">
+              <div className="field">
+                <label htmlFor="release-track-title">Track title</label>
+                <input
+                  id="release-track-title"
+                  className="input"
+                  value={trackTitle}
+                  onChange={(event) => setTrackTitle(event.target.value)}
+                  placeholder="So What"
+                  maxLength={255}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void addTrack();
+                    }
+                  }}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="release-track-duration">Duration</label>
+                <input
+                  id="release-track-duration"
+                  className="input"
+                  value={trackDuration}
+                  onChange={(event) => setTrackDuration(event.target.value)}
+                  placeholder="4:32"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void addTrack();
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="field">
+                <label htmlFor="release-track-band">Band</label>
+                <Select
+                  id="release-track-band"
+                  value={trackBandId}
+                  options={bands.map((band) => ({ value: String(band.id), label: band.name }))}
+                  onChange={setTrackBandId}
+                  placeholder={bands.length === 0 ? 'Create a band first' : 'Choose a band'}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="release-track-file">Audio or video file</label>
+                <input
+                  key={fileKey}
+                  id="release-track-file"
+                  type="file"
+                  accept="audio/mpeg,audio/mp4,audio/flac,audio/x-flac,audio/wav,audio/ogg,video/mp4,video/webm,.mp3,.m4a,.flac,.wav,.ogg,.mp4,.webm"
+                  className="input-file"
+                  onChange={(event) => chooseTrackAudio(event.target.files?.[0] ?? null)}
+                />
+                <span className="hint">
+                  {trackAudio
+                    ? `Selected: ${trackAudio.name}`
+                    : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. Duration is read from the file.'}
+                </span>
+              </div>
+            </div>
+
+            <div className="field">
+              <label>Genres</label>
+              <MultiPicker
+                items={genres.map((genre) => ({ id: genre.id, label: genre.title }))}
+                selectedIds={trackGenreIds}
+                onToggle={toggleTrackGenre}
+                placeholder="Search genres…"
+                emptyText="No genres yet — type a title to create the first one."
+                onCreate={onCreateGenre}
+                createNoun="genre"
+                createMaxLength={40}
+              />
+            </div>
+
+            {trackError && (
+              <p className="form-error" role="alert">
+                {trackError}
+              </p>
+            )}
+            {trackNotice && <p className="hint">{trackNotice}</p>}
+
+            <div className="form-actions">
+              <button
+                type="button"
+                className="btn"
+                disabled={addingTrack}
+                onClick={() => void addTrack()}
+              >
+                {addingTrack
+                  ? addProgress !== null
+                    ? `Uploading… ${Math.round(addProgress * 100)}%`
+                    : 'Adding…'
+                  : 'Add track'}
+              </button>
+            </div>
+          </div>
+        </details>
 
         <details className="form-more">
           <summary>Cover & description (optional)</summary>
@@ -1078,7 +1313,7 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
 
         <div className="form-actions">
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : initial ? 'Save release' : 'Create release'}
+            {busy ? 'Saving…' : initial || releaseId ? 'Save release' : 'Create release'}
           </button>
           <button type="button" className="btn btn-quiet" onClick={onClose}>
             Cancel

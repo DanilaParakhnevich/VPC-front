@@ -9,19 +9,21 @@ VPC is the frontend of a private music collection. Not a streaming service — a
 - Listen to your own music in one place instead of ten apps.
 - Keep the catalogue tidy: artists → releases → tracks → genres.
 - Split access by role: listener, catalogue moderator, administrator.
-- Upload tracks with audio and subtitles, then stream them from S3.
+- Upload tracks with audio or video plus subtitles, then stream them from S3.
 
-Photos and Video are placeholders for now — music comes first.
+Photos and the Video shelf are placeholders for now — music comes first, though a track can carry a video file and play it right in the player.
 
 ## What it does
 
 - JWT login and registration, profile and account editing.
 - Library: tracks, artists, albums, singles/EPs, demo albums, genres.
 - Artist profiles carry genres and lineup links, managed from the band side.
-- Player: play/pause, seeking, queue, shuffle, repeat (off / queue / one), streaming with Range requests; streamed WebVTT subtitles with a CC toggle and a caption overlay.
+- Player: play/pause, seeking, queue, shuffle, repeat (off / queue / one), streaming with Range requests; streamed WebVTT subtitles with a CC toggle and a caption overlay. Tracks with a video file show a video preview, with the same controls.
 - Playback state sync via `/api/me/playback-state`: the queue, current track and position are restored on the next visit and pushed every few seconds (plus on pause, track change and tab close).
-- Track upload: audio file plus optional WebVTT subtitles (presign → S3 → attach via `PUT /api/tracks/{id}/media`); every track must name an artist and a release of any type.
+- Track upload: audio or video file plus optional WebVTT subtitles (presign → S3 → attach via `PUT /api/tracks/{id}/media`), with upload progress via XHR; every track must name an artist and a release of any type. A new track is never created without media.
+- Releases can be assembled in one pass: the release form has its own collapsible track uploader, so a full album can be posted without leaving the modal.
 - Artists, genres and releases can be created right inside the track form, then pick up instantly in the selects.
+- Detail pages remember how you got there — the back link returns to the previous page (for example, an album opened from an artist goes back to that artist), falling back to the section list on direct visits.
 - Manage keeps the API's vocabulary: a band is the artist on a release, musicians are the people inside it.
 - Genres, musicians and tracks are picked through searchable lists, so long catalogues stay usable.
 - Track editing can replace audio and subtitles, or clear the text entirely, without touching the metadata.
@@ -58,6 +60,7 @@ A gateway must be running at `VITE_API_URL`. Without it the app shows a "Library
 
 - Playback sync is polling-based and "last writer wins"; there is no push channel or active-device concept.
 - Playlists belong to the signed-in account; somebody else's playlist answers `404`.
+- Video files play from the track player as a preview; there is no separate video library view yet.
 - Image uploads are out of scope: avatars and covers are set by URL only.
 - The API has no sorting parameters; lists follow the order the gateway returns.
 - Roles only shape the UI: the gateway does not enforce them, that belongs to the backend.
