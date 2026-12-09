@@ -60,16 +60,9 @@ export function TrackRow({ track, queue, hideAlbum = false, onRemove }: TrackRow
                 <i />
               </span>
             )}
-            {track.title}
+            <span className="track-title-text" title={track.title}>{track.title}</span>
           </div>
-          <div className="track-artist">
-            {bands.map((band, position) => (
-              <span key={band.id}>
-                {position > 0 && ', '}
-                <Link to={`/artists/${band.id}`}>{band.name}</Link>
-              </span>
-            ))}
-          </div>
+          <div className="track-time">{formatDuration(track.duration)}</div>
         </div>
       </div>
 
@@ -105,7 +98,14 @@ export function TrackRow({ track, queue, hideAlbum = false, onRemove }: TrackRow
         <IconHeart size={14} filled={liked} />
       </button>
 
-      <span className="track-time">{formatDuration(track.duration)}</span>
+      <div className="track-artist" title={bands.map((band) => band.name).join(', ')}>
+        {bands.map((band, position) => (
+          <span key={band.id}>
+            {position > 0 && ', '}
+            <Link to={`/artists/${band.id}`}>{band.name}</Link>
+          </span>
+        ))}
+      </div>
 
       {onRemove && (
         <button

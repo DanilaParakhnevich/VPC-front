@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, type PlaylistDraft } from '../api';
 import { useAuth } from '../auth';
+import { ActionMenu } from '../components/ActionMenu';
 import { BackLink } from '../components/BackLink';
 import { Cover } from '../components/Cover';
-import { IconPencil, IconPlay, IconPlus, IconSearch, IconTrash } from '../components/Icons';
+import { IconPlay, IconPlus, IconSearch } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { PlaylistForm } from '../components/PlaylistForm';
 import { TrackRow } from '../components/TrackRow';
@@ -158,16 +159,11 @@ export function PlaylistPage() {
               Add tracks
             </button>
             {!playlist.isDefault && (
-              <>
-                <button className="btn" onClick={() => setEditing(true)}>
-                  <IconPencil size={14} />
-                  Edit
-                </button>
-                <button className="btn btn-danger" onClick={() => setDeleting(true)}>
-                  <IconTrash size={14} />
-                  Delete
-                </button>
-              </>
+              <ActionMenu
+                label={playlist.title}
+                onEdit={() => setEditing(true)}
+                onDelete={() => setDeleting(true)}
+              />
             )}
           </div>
         </div>
@@ -185,10 +181,10 @@ export function PlaylistPage() {
         <div className="track-list">
           <div className="track-list-head has-remove">
             <span>Title</span>
-            <span>Album</span>
-            <span>Genre</span>
+            <span className="track-album-head">Album</span>
+            <span className="track-genre-head">Genre</span>
             <span className="like-head" />
-            <span className="right">Time</span>
+            <span>Bands</span>
             <span />
           </div>
           {trackList.map((track) => (

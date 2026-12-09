@@ -150,6 +150,14 @@ export const IconPlus = ({ size = 16, className }: IconProps) => (
   </svg>
 );
 
+export const IconMore = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+  </svg>
+);
+
 export const IconPencil = ({ size = 16, className }: IconProps) => (
   <svg {...common(size)} className={className}>
     <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" />

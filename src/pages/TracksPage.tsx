@@ -94,10 +94,10 @@ export function TracksPage() {
       <div className="track-list">
         <div className="track-list-head">
           <span>Title</span>
-          <span>Album</span>
-          <span>Genre</span>
+          <span className="track-album-head">Album</span>
+          <span className="track-genre-head">Genre</span>
           <span className="like-head" />
-          <span className="right">Time</span>
+          <span>Bands</span>
         </div>
         {filtered.map((track) => (
           <TrackRow key={track.id} track={track} queue={queue} />

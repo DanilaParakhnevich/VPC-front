@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { BackLink } from '../components/BackLink';
-import { Cover } from '../components/Cover';
+import { ReleaseArtwork } from '../components/ReleaseArtwork';
 import { IconPlay } from '../components/Icons';
 import { TrackRow } from '../components/TrackRow';
 import { collectionTypeLabel } from '../lib/collections';
@@ -42,11 +42,13 @@ export function AlbumPage() {
       <BackLink to="/albums">All releases</BackLink>
 
       <div className="detail-head">
-        <Cover
+        <ReleaseArtwork
+          key={collection.id}
           title={collection.title}
           seed={`album-${collection.id}`}
           size="xl"
           imageUrl={collection.imageUrl}
+          subtitle={[collectionTypeLabel[collection.collectionType], ...artists.map((band) => band.name)].join(' · ')}
         />
         <div className="detail-info">
           <p className="eyebrow">{collectionTypeLabel[collection.collectionType]}</p>
@@ -75,9 +77,9 @@ export function AlbumPage() {
       <div className="track-list">
         <div className="track-list-head no-album">
           <span>Title</span>
-          <span>Genre</span>
+          <span className="track-genre-head">Genre</span>
           <span className="like-head" />
-          <span className="right">Time</span>
+          <span>Bands</span>
         </div>
         {trackList.map((track) => (
           <TrackRow key={track.id} track={track} queue={queue} hideAlbum />

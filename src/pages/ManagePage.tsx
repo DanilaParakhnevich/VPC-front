@@ -8,8 +8,9 @@ import {
   type TrackDraft,
 } from '../api';
 import { useAuth } from '../auth';
+import { ActionMenu } from '../components/ActionMenu';
 import { Cover } from '../components/Cover';
-import { IconPencil, IconPlus, IconTrash } from '../components/Icons';
+import { IconPlus } from '../components/Icons';
 import { ImageField } from '../components/ImageField';
 import { Modal } from '../components/Modal';
 import { MultiPicker } from '../components/MultiPicker';
@@ -215,10 +216,10 @@ export function ManagePage() {
       </div>
 
       {tab === 'tracks' && (
-        <div className="manage-list">
+        <div className="manage-list manage-list-actions">
           <div className="manage-row manage-head">
             <span>Track</span>
-            <span>Artist</span>
+            <span>Bands</span>
             <span>Album</span>
             <span />
           </div>
@@ -242,19 +243,11 @@ export function ManagePage() {
                 <span className="manage-cell">
                   {album ? `${album.title} · ${collectionTypeShort[album.collectionType]}` : '—'}
                 </span>
-                <div className="user-actions">
-                  <button className="btn manage-edit" onClick={() => open({ kind: 'track', id: track.id })}>
-                    <IconPencil size={13} />
-                    Edit
-                  </button>
-                  <button
-                    className="btn manage-edit manage-delete"
-                    onClick={() => setDeleting({ kind: 'track', id: track.id, title: track.title })}
-                  >
-                    <IconTrash size={13} />
-                    Delete
-                  </button>
-                </div>
+                <ActionMenu
+                  label={track.title}
+                  onEdit={() => open({ kind: 'track', id: track.id })}
+                  onDelete={() => setDeleting({ kind: 'track', id: track.id, title: track.title })}
+                />
               </div>
             );
           })}
@@ -262,7 +255,7 @@ export function ManagePage() {
       )}
 
       {tab === 'releases' && (
-        <div className="manage-list">
+        <div className="manage-list manage-list-releases manage-list-actions">
           <div className="manage-row manage-head manage-row-release">
             <span>Release</span>
             <span>Type</span>
@@ -285,28 +278,18 @@ export function ManagePage() {
               </div>
               <span className="manage-cell">{collectionTypeLabel[collection.collectionType]}</span>
               <span className="manage-cell">{collection.trackIds.length}</span>
-              <div className="user-actions">
-                <button className="btn manage-edit" onClick={() => open({ kind: 'release', id: collection.id })}>
-                  <IconPencil size={13} />
-                  Edit
-                </button>
-                <button
-                  className="btn manage-edit manage-delete"
-                  onClick={() =>
-                    setDeleting({ kind: 'release', id: collection.id, title: collection.title })
-                  }
-                >
-                  <IconTrash size={13} />
-                  Delete
-                </button>
-              </div>
+              <ActionMenu
+                label={collection.title}
+                onEdit={() => open({ kind: 'release', id: collection.id })}
+                onDelete={() => setDeleting({ kind: 'release', id: collection.id, title: collection.title })}
+              />
             </div>
           ))}
         </div>
       )}
 
       {tab === 'artists' && (
-        <div className="manage-list">
+        <div className="manage-list manage-list-actions">
           <div className="manage-row manage-row-artist manage-head">
             <span>Band</span>
             <span>Based in</span>
@@ -335,26 +318,18 @@ export function ManagePage() {
                   .filter(Boolean)
                   .join(', ') || '—'}
               </span>
-              <div className="user-actions">
-                <button className="btn manage-edit" onClick={() => open({ kind: 'artist', id: band.id })}>
-                  <IconPencil size={13} />
-                  Edit
-                </button>
-                <button
-                  className="btn manage-edit manage-delete"
-                  onClick={() => setDeleting({ kind: 'artist', id: band.id, title: band.name })}
-                >
-                  <IconTrash size={13} />
-                  Delete
-                </button>
-              </div>
+              <ActionMenu
+                label={band.name}
+                onEdit={() => open({ kind: 'artist', id: band.id })}
+                onDelete={() => setDeleting({ kind: 'artist', id: band.id, title: band.name })}
+              />
             </div>
           ))}
         </div>
       )}
 
       {tab === 'genres' && (
-        <div className="manage-list">
+        <div className="manage-list manage-list-actions">
           <div className="manage-row manage-head">
             <span>Genre</span>
             <span>Description</span>
@@ -373,26 +348,18 @@ export function ManagePage() {
               <span className="manage-cell">
                 {bands.filter((band) => band.genreIds.includes(genre.id)).length}
               </span>
-              <div className="user-actions">
-                <button className="btn manage-edit" onClick={() => open({ kind: 'genre', id: genre.id })}>
-                  <IconPencil size={13} />
-                  Edit
-                </button>
-                <button
-                  className="btn manage-edit manage-delete"
-                  onClick={() => setDeleting({ kind: 'genre', id: genre.id, title: genre.title })}
-                >
-                  <IconTrash size={13} />
-                  Delete
-                </button>
-              </div>
+              <ActionMenu
+                label={genre.title}
+                onEdit={() => open({ kind: 'genre', id: genre.id })}
+                onDelete={() => setDeleting({ kind: 'genre', id: genre.id, title: genre.title })}
+              />
             </div>
           ))}
         </div>
       )}
 
       {tab === 'musicians' && (
-        <div className="manage-list">
+        <div className="manage-list manage-list-actions">
           <div className="manage-row manage-row-artist manage-head">
             <span>Musician</span>
             <span>Born</span>
@@ -420,24 +387,11 @@ export function ManagePage() {
                   .filter(Boolean)
                   .join(', ') || '—'}
               </span>
-              <div className="user-actions">
-                <button
-                  className="btn manage-edit"
-                  onClick={() => open({ kind: 'musician', id: musician.id })}
-                >
-                  <IconPencil size={13} />
-                  Edit
-                </button>
-                <button
-                  className="btn manage-edit manage-delete"
-                  onClick={() =>
-                    setDeleting({ kind: 'musician', id: musician.id, title: musician.name })
-                  }
-                >
-                  <IconTrash size={13} />
-                  Delete
-                </button>
-              </div>
+              <ActionMenu
+                label={musician.name}
+                onEdit={() => open({ kind: 'musician', id: musician.id })}
+                onDelete={() => setDeleting({ kind: 'musician', id: musician.id, title: musician.name })}
+              />
             </div>
           ))}
         </div>

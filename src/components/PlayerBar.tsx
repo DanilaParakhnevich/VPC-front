@@ -3,7 +3,7 @@ import { collectionTypeLabel } from '../lib/collections';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
-import { Cover } from './Cover';
+import { ReleaseArtwork } from './ReleaseArtwork';
 import {
   IconClose,
   IconNext,
@@ -78,11 +78,12 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
   return (
     <div className="player" role="region" aria-label="Player">
       <div className="player-track">
-        <Cover
+        <ReleaseArtwork
           title={album?.title ?? current.title}
           seed={`album-${album?.id ?? current.id}`}
           size="sm"
           imageUrl={album?.imageUrl}
+          subtitle={[album ? collectionTypeLabel[album.collectionType] : '', artist].filter(Boolean).join(' · ')}
         />
         <div className="player-meta">
           <div className="player-title">{current.title}</div>
