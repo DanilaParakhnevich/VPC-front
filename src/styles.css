@@ -2845,11 +2845,11 @@ input[type='range']::-moz-range-thumb {
   display: flex;
   align-items: flex-end;
   gap: 3px;
-  height: 30%;
-  max-height: 170px;
-  padding: 0 10px;
+  height: 58%;
+  max-height: 480px;
+  padding: 0 12px;
   pointer-events: none;
-  opacity: calc(0.09 + var(--beatsub, 0) * 0.13);
+  opacity: calc(0.14 + var(--beatsub, 0) * 0.16);
   mask-image: linear-gradient(180deg, transparent, #000 72%);
   -webkit-mask-image: linear-gradient(180deg, transparent, #000 72%);
 }

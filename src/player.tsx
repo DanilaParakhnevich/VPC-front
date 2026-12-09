@@ -74,6 +74,9 @@ interface CachedStream {
 const streamCache = new Map<number, CachedStream>();
 const corsSupport = new Map<string, boolean>();
 
+// Fixed tap level for the analyser so visuals no longer scale with playback volume.
+const ANALYSIS_GAIN = 0.05;
+
 async function canAnalyseStream(url: string): Promise<boolean> {
   let origin: string;
   try {
@@ -160,6 +163,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   });
   const [muted, setMuted] = useState(false);
+  const volumeGainRef = useRef<GainNode | null>(null);
+  const volumeRef = useRef(volume);
+  const mutedRef = useRef(muted);
+  volumeRef.current = volume;
+  mutedRef.current = muted;
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('OFF');
   const [shuffle, setShuffle] = useState(false);
 
@@ -178,8 +186,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [mediaHost, isVideo]);
 
   useEffect(() => {
-    audio.volume = volume;
-    audio.muted = muted;
+    const gain = volumeGainRef.current;
+    if (gain) {
+      audio.volume = 1;
+      audio.muted = false;
+      gain.gain.value = muted ? 0 : volume / ANALYSIS_GAIN;
+    } else {
+      audio.volume = volume;
+      audio.muted = muted;
+    }
     try {
       localStorage.setItem('vpc-volume', String(volume));
     } catch {
@@ -286,11 +301,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       try {
         context = new AudioContext();
         const source = context.createMediaElementSource(audio);
+        const analysisGain = context.createGain();
+        analysisGain.gain.value = ANALYSIS_GAIN;
         const node = context.createAnalyser();
         node.fftSize = 256;
         node.smoothingTimeConstant = 0.5;
-        source.connect(node);
-        node.connect(context.destination);
+        const outputGain = context.createGain();
+        outputGain.gain.value = mutedRef.current ? 0 : volumeRef.current / ANALYSIS_GAIN;
+        source.connect(analysisGain);
+        analysisGain.connect(node);
+        node.connect(outputGain);
+        outputGain.connect(context.destination);
+        audio.volume = 1;
+        audio.muted = false;
+        volumeGainRef.current = outputGain;
         audioContextRef.current = context;
         setAnalyser(node);
       } catch {
