@@ -21,7 +21,12 @@ export function AlbumCard({ collection }: { collection: Collection }) {
   return (
     <Link to={`/albums/${collection.id}`} className="album-card">
       <div className="album-art">
-        <Cover title={collection.title} seed={`album-${collection.id}`} size="fluid" />
+        <Cover
+          title={collection.title}
+          seed={`album-${collection.id}`}
+          size="fluid"
+          imageUrl={collection.imageUrl}
+        />
         <span className={`type-badge type-${collection.collectionType.toLowerCase()}`}>
           {collectionTypeLabel[collection.collectionType]}
         </span>

@@ -15,6 +15,7 @@ import type {
 const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://100.99.140.75:8080').replace(/\/$/, '');
 const SESSION_KEY = 'vpc.session';
 const PLAYLISTS_KEY = 'vpc.playlists';
+const REQUEST_TIMEOUT = 20_000;
 export const UNAUTHORIZED_EVENT = 'vpc:unauthorized';
 
 export class ApiError extends Error {
@@ -37,11 +38,13 @@ export interface TrackDraft {
   collectionId: number | null;
   audioFile?: File | null;
   subtitleFile?: File | null;
+  removeSubtitles?: boolean;
 }
 
 export interface CollectionDraft {
   title: string;
   description: string;
+  imageUrl: string;
   collectionType: CollectionType;
   trackIds: number[];
 }
@@ -50,8 +53,20 @@ export interface BandDraft {
   name: string;
   description: string;
   geo: string;
+  imageUrl: string;
   genreIds: number[];
   musicianIds: number[];
+}
+
+export interface GenreDraft {
+  title: string;
+  description: string;
+}
+
+export interface MusicianDraft {
+  name: string;
+  birthDate: string;
+  imageUrl: string;
 }
 
 export interface PlaylistDraft {
@@ -176,14 +191,26 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
 
   let response: Response;
+  let timedOut = false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT);
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
     });
   } catch {
+    if (timedOut) {
+      throw new ApiError(504, 'The gateway did not respond in time. Try again.', 'TIMEOUT');
+    }
     throw new ApiError(0, `Cannot reach the VPC gateway at ${BASE_URL}. Check that it is running.`);
+  } finally {
+    clearTimeout(timer);
   }
 
   if (response.status === 401) {
@@ -315,9 +342,20 @@ function toMusician(raw: Raw): Musician {
 
 // ---------- Library ----------
 
-async function fetchAll<T>(path: string, map: (raw: Raw) => T, token?: string | null): Promise<T[]> {
+async function fetchAll<T>(
+  path: string,
+  map: (raw: Raw) => T,
+  token?: string | null,
+  params?: Record<string, string | undefined>,
+): Promise<T[]> {
+  const extra = params
+    ? Object.entries(params)
+        .filter(([, value]) => value)
+        .map(([key, value]) => `&${encodeURIComponent(key)}=${encodeURIComponent(value as string)}`)
+        .join('')
+    : '';
   const load = (page: number) =>
-    request<PageEnvelope>(`${path}?page=${page}&size=100`, { token });
+    request<PageEnvelope>(`${path}?page=${page}&size=100${extra}`, { token });
   const first = await load(0);
   const totalPages = Math.max(1, Number(first.totalPages) || 1);
   const rest = await Promise.all(
@@ -492,6 +530,7 @@ export const api = {
     const title = draft.title.trim();
     if (!title) throw new Error('A track needs a title.');
     if (!draft.bandIds.length) throw new Error('Assign the track to an artist.');
+    if (!draft.collectionId) throw new Error('Assign the track to a release.');
 
     const body = {
       title,
@@ -501,46 +540,70 @@ export const api = {
       collectionIds: draft.collectionId ? [draft.collectionId] : [],
     };
 
-    if (id) {
-      await request(`/api/tracks/${id}`, { method: 'PUT', token, body });
-      return;
-    }
-
     let subtitleText: string | null = null;
-    if (draft.audioFile) {
-      if (!draft.subtitleFile) {
-        throw new Error('Subtitles (.vtt) are required together with the audio file.');
-      }
+    if (draft.subtitleFile) {
       subtitleText = await draft.subtitleFile.text();
       if (!subtitleText.trimStart().startsWith('WEBVTT')) {
         throw new Error('Subtitles must be a WebVTT (.vtt) file.');
       }
     }
 
+    if (id) {
+      const update: Record<string, unknown> = { ...body };
+      if (draft.audioFile || subtitleText !== null) {
+        const contentType = draft.audioFile ? audioContentType(draft.audioFile) : 'audio/mpeg';
+        const uploads = await request<UploadUrls>(
+          `/api/tracks/${id}/upload-url?contentType=${encodeURIComponent(contentType)}`,
+          { method: 'POST', token },
+        );
+        if (draft.audioFile) {
+          if (!uploads.audioUploadUrl) {
+            throw new Error('The media service did not return upload URLs. Try again.');
+          }
+          await putToStorage(uploads.audioUploadUrl, draft.audioFile, uploads.audioContentType);
+          update.trackPathId = uploads.audioKey;
+          update.duration = draft.duration;
+        }
+        if (subtitleText !== null) {
+          if (!uploads.subtitlesUploadUrl) {
+            throw new Error('The media service did not return upload URLs. Try again.');
+          }
+          await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
+          update.subtitlePathId = uploads.subtitlesKey;
+        }
+      }
+      if (draft.removeSubtitles && subtitleText === null) update.subtitlePathId = '';
+      await request(`/api/tracks/${id}`, { method: 'PUT', token, body: update });
+      return;
+    }
+
     const created = await request<Raw>('/api/tracks', { method: 'POST', token, body });
     const trackId = Number(created.id);
     if (!Number.isFinite(trackId)) throw new Error('The server did not return the new track id.');
 
-    if (!draft.audioFile || subtitleText === null) return;
+    if (!draft.audioFile) return;
 
     const contentType = audioContentType(draft.audioFile);
     const uploads = await request<UploadUrls>(
       `/api/tracks/${trackId}/upload-url?contentType=${encodeURIComponent(contentType)}`,
       { method: 'POST', token },
     );
-    if (!uploads.audioUploadUrl || !uploads.subtitlesUploadUrl) {
+    if (!uploads.audioUploadUrl) {
       throw new Error('The media service did not return upload URLs. Try again.');
     }
     await putToStorage(uploads.audioUploadUrl, draft.audioFile, uploads.audioContentType);
-    await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
+    const attach: Record<string, unknown> = {
+      trackPathId: uploads.audioKey,
+      duration: draft.duration,
+    };
+    if (subtitleText !== null && uploads.subtitlesUploadUrl) {
+      await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
+      attach.subtitlePathId = uploads.subtitlesKey;
+    }
     await request(`/api/tracks/${trackId}`, {
       method: 'PUT',
       token,
-      body: {
-        trackPathId: uploads.audioKey,
-        subtitlePathId: uploads.subtitlesKey,
-        duration: draft.duration,
-      },
+      body: attach,
     });
   },
 
@@ -550,6 +613,7 @@ export const api = {
     const body = {
       title,
       description: draft.description.trim(),
+      imageUrl: draft.imageUrl.trim(),
       collectionType: draft.collectionType,
       trackIds: draft.trackIds,
     };
@@ -567,6 +631,7 @@ export const api = {
       name,
       description: draft.description.trim(),
       geo: draft.geo.trim(),
+      imageUrl: draft.imageUrl.trim(),
       genreIds: draft.genreIds,
       musicianIds: draft.musicianIds,
     };
@@ -574,6 +639,33 @@ export const api = {
       await request(`/api/bands/${id}`, { method: 'PUT', token, body });
     } else {
       await request('/api/bands', { method: 'POST', token, body });
+    }
+  },
+
+  async saveGenre(token: string, draft: GenreDraft, id?: number): Promise<void> {
+    const title = draft.title.trim();
+    if (!title) throw new Error('A genre needs a title.');
+    const body = { title, description: draft.description.trim() };
+    if (id) {
+      await request(`/api/genres/${id}`, { method: 'PUT', token, body });
+    } else {
+      await request('/api/genres', { method: 'POST', token, body });
+    }
+  },
+
+  async saveMusician(token: string, draft: MusicianDraft, id?: number): Promise<void> {
+    const name = draft.name.trim();
+    if (!name) throw new Error('A musician needs a name.');
+    const birthDate = draft.birthDate.trim();
+    if (birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+      throw new Error('Birth date must be formatted as YYYY-MM-DD.');
+    }
+    const body: Record<string, unknown> = { name, imageUrl: draft.imageUrl.trim() };
+    if (birthDate) body.birthDate = birthDate;
+    if (id) {
+      await request(`/api/musicians/${id}`, { method: 'PUT', token, body });
+    } else {
+      await request('/api/musicians', { method: 'POST', token, body });
     }
   },
 
@@ -587,6 +679,14 @@ export const api = {
 
   async deleteBand(token: string, id: number): Promise<void> {
     await request(`/api/bands/${id}`, { method: 'DELETE', token });
+  },
+
+  async deleteGenre(token: string, id: number): Promise<void> {
+    await request(`/api/genres/${id}`, { method: 'DELETE', token });
+  },
+
+  async deleteMusician(token: string, id: number): Promise<void> {
+    await request(`/api/musicians/${id}`, { method: 'DELETE', token });
   },
 
   async getStreamUrl(token: string, trackId: number): Promise<StreamUrls> {
@@ -660,8 +760,14 @@ export const api = {
     return playlist;
   },
 
-  async listUsers(token: string): Promise<User[]> {
-    const users = await fetchAll('/api/users', toUser, token);
+  async listUsers(
+    token: string,
+    filters: { usernameLike?: string; emailLike?: string } = {},
+  ): Promise<User[]> {
+    const users = await fetchAll('/api/users', toUser, token, {
+      usernameLike: filters.usernameLike,
+      emailLike: filters.emailLike,
+    });
     return users.sort((first, second) => first.createdAt.localeCompare(second.createdAt));
   },
 

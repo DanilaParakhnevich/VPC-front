@@ -1,28 +1,50 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { api, type BandDraft, type CollectionDraft, type TrackDraft } from '../api';
+import {
+  api,
+  type BandDraft,
+  type CollectionDraft,
+  type GenreDraft,
+  type MusicianDraft,
+  type TrackDraft,
+} from '../api';
 import { useAuth } from '../auth';
 import { Cover } from '../components/Cover';
 import { IconPencil, IconPlus, IconTrash } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { PageHead } from '../components/PageHead';
 import { Select } from '../components/Select';
-import { formatDuration } from '../lib/format';
+import { formatDate, formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import type { Band, Collection, CollectionType, Genre, Musician, Track } from '../types';
 
-type Tab = 'tracks' | 'releases' | 'artists';
-type Editor =
-  | { kind: 'track'; id?: number }
-  | { kind: 'release'; id?: number }
-  | { kind: 'artist'; id?: number }
-  | null;
+type Tab = 'tracks' | 'releases' | 'artists' | 'genres' | 'musicians';
+type EntityKind = 'track' | 'release' | 'artist' | 'genre' | 'musician';
+type Editor = { kind: EntityKind; id?: number } | null;
 
-type DeleteTarget = { kind: 'track' | 'release' | 'artist'; id: number; title: string };
+type DeleteTarget = { kind: EntityKind; id: number; title: string };
 
 const tabLabels: Record<Tab, string> = {
   tracks: 'Tracks',
   releases: 'Releases',
   artists: 'Artists',
+  genres: 'Genres',
+  musicians: 'Musicians',
+};
+
+const newLabel: Record<Tab, string> = {
+  tracks: 'Upload track',
+  releases: 'New release',
+  artists: 'New artist',
+  genres: 'New genre',
+  musicians: 'New musician',
+};
+
+const tabToKind: Record<Tab, EntityKind> = {
+  tracks: 'track',
+  releases: 'release',
+  artists: 'artist',
+  genres: 'genre',
+  musicians: 'musician',
 };
 
 const releaseTypeLabel: Record<CollectionType, string> = {
@@ -34,7 +56,8 @@ const releaseTypeLabel: Record<CollectionType, string> = {
 export function ManagePage() {
   const { token } = useAuth();
   const library = useLibrary();
-  const { tracks, collections, bands, collectionById, trackById, albumForTrack, getBands, reload } = library;
+  const { tracks, collections, bands, genres, musicians, collectionById, trackById, albumForTrack, getBands, reload } =
+    library;
   const [tab, setTab] = useState<Tab>('tracks');
   const [editor, setEditor] = useState<Editor>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
@@ -53,7 +76,9 @@ export function ManagePage() {
     try {
       if (deleting.kind === 'track') await api.deleteTrack(token, deleting.id);
       else if (deleting.kind === 'release') await api.deleteCollection(token, deleting.id);
-      else await api.deleteBand(token, deleting.id);
+      else if (deleting.kind === 'artist') await api.deleteBand(token, deleting.id);
+      else if (deleting.kind === 'genre') await api.deleteGenre(token, deleting.id);
+      else await api.deleteMusician(token, deleting.id);
       await reload();
       setDeleting(null);
     } catch (cause) {
@@ -84,32 +109,38 @@ export function ManagePage() {
     setEditor(null);
   };
 
+  const saveGenre = async (draft: GenreDraft, id?: number) => {
+    if (!token) throw new Error('You are not signed in.');
+    await api.saveGenre(token, draft, id);
+    await reload();
+    setEditor(null);
+  };
+
+  const saveMusician = async (draft: MusicianDraft, id?: number) => {
+    if (!token) throw new Error('You are not signed in.');
+    await api.saveMusician(token, draft, id);
+    await reload();
+    setEditor(null);
+  };
+
   const editingTrack = editor?.kind === 'track' && editor.id ? trackById.get(editor.id) : undefined;
   const editingRelease =
     editor?.kind === 'release' && editor.id ? collectionById.get(editor.id) : undefined;
   const editingArtist = editor?.kind === 'artist' && editor.id ? library.bandById.get(editor.id) : undefined;
+  const editingGenre = editor?.kind === 'genre' && editor.id ? library.genreById.get(editor.id) : undefined;
+  const editingMusician =
+    editor?.kind === 'musician' && editor.id ? library.musicianById.get(editor.id) : undefined;
 
   return (
     <>
       <PageHead
         eyebrow="Curator tools"
         title="Manage"
-        description="Upload music and keep the catalog in shape. Albums take their artist from the tracks on them."
+        description="Add artists, releases, genres and musicians, then upload tracks with an author and a release. Albums take their artist from the tracks on them."
       >
-        <button
-          className="btn btn-primary"
-          onClick={() =>
-            open(
-              tab === 'tracks'
-                ? { kind: 'track' }
-                : tab === 'releases'
-                  ? { kind: 'release' }
-                  : { kind: 'artist' },
-            )
-          }
-        >
+        <button className="btn btn-primary" onClick={() => open({ kind: tabToKind[tab] })}>
           <IconPlus size={15} />
-          {tab === 'tracks' ? 'Upload track' : tab === 'releases' ? 'New release' : 'New artist'}
+          {newLabel[tab]}
         </button>
       </PageHead>
 
@@ -146,7 +177,12 @@ export function ManagePage() {
             return (
               <div className="manage-row" key={track.id}>
                 <div className="manage-main">
-                  <Cover title={track.title} seed={`track-${track.id}`} size="sm" />
+                  <Cover
+                    title={track.title}
+                    seed={`track-${track.id}`}
+                    size="sm"
+                    imageUrl={album?.imageUrl}
+                  />
                   <div className="manage-text">
                     <p className="manage-title">{track.title}</p>
                     <p className="manage-sub">{formatDuration(track.duration)}</p>
@@ -184,7 +220,12 @@ export function ManagePage() {
           {collections.map((collection) => (
             <div className="manage-row manage-row-release" key={collection.id}>
               <div className="manage-main">
-                <Cover title={collection.title} seed={`album-${collection.id}`} size="sm" />
+                <Cover
+                  title={collection.title}
+                  seed={`album-${collection.id}`}
+                  size="sm"
+                  imageUrl={collection.imageUrl}
+                />
                 <div className="manage-text">
                   <p className="manage-title">{collection.title}</p>
                   <p className="manage-sub">{describeRelease(collection, trackById, getBands)}</p>
@@ -223,7 +264,13 @@ export function ManagePage() {
           {bands.map((band) => (
             <div className="manage-row manage-row-artist" key={band.id}>
               <div className="manage-main">
-                <Cover title={band.name} seed={`artist-${band.id}`} size="sm" shape="round" />
+                <Cover
+                  title={band.name}
+                  seed={`artist-${band.id}`}
+                  size="sm"
+                  shape="round"
+                  imageUrl={band.imageUrl}
+                />
                 <div className="manage-text">
                   <p className="manage-title">{band.name}</p>
                   <p className="manage-sub">{band.description}</p>
@@ -244,6 +291,96 @@ export function ManagePage() {
                 <button
                   className="btn manage-edit manage-delete"
                   onClick={() => setDeleting({ kind: 'artist', id: band.id, title: band.name })}
+                >
+                  <IconTrash size={13} />
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'genres' && (
+        <div className="manage-list">
+          <div className="manage-row manage-head">
+            <span>Genre</span>
+            <span>Description</span>
+            <span>Artists</span>
+            <span />
+          </div>
+          {genres.map((genre) => (
+            <div className="manage-row" key={genre.id}>
+              <div className="manage-main">
+                <Cover title={genre.title} seed={`genre-${genre.id}`} size="sm" />
+                <div className="manage-text">
+                  <p className="manage-title">{genre.title}</p>
+                </div>
+              </div>
+              <span className="manage-cell">{genre.description || '—'}</span>
+              <span className="manage-cell">
+                {bands.filter((band) => band.genreIds.includes(genre.id)).length}
+              </span>
+              <div className="user-actions">
+                <button className="btn manage-edit" onClick={() => open({ kind: 'genre', id: genre.id })}>
+                  <IconPencil size={13} />
+                  Edit
+                </button>
+                <button
+                  className="btn manage-edit manage-delete"
+                  onClick={() => setDeleting({ kind: 'genre', id: genre.id, title: genre.title })}
+                >
+                  <IconTrash size={13} />
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === 'musicians' && (
+        <div className="manage-list">
+          <div className="manage-row manage-row-artist manage-head">
+            <span>Musician</span>
+            <span>Born</span>
+            <span>Bands</span>
+            <span />
+          </div>
+          {musicians.map((musician) => (
+            <div className="manage-row manage-row-artist" key={musician.id}>
+              <div className="manage-main">
+                <Cover
+                  title={musician.name}
+                  seed={`musician-${musician.id}`}
+                  size="sm"
+                  shape="round"
+                  imageUrl={musician.imageUrl}
+                />
+                <div className="manage-text">
+                  <p className="manage-title">{musician.name}</p>
+                </div>
+              </div>
+              <span className="manage-cell">{formatDate(musician.birthDate)}</span>
+              <span className="manage-cell">
+                {musician.bandIds
+                  .map((bandId) => library.bandById.get(bandId)?.name)
+                  .filter(Boolean)
+                  .join(', ') || '—'}
+              </span>
+              <div className="user-actions">
+                <button
+                  className="btn manage-edit"
+                  onClick={() => open({ kind: 'musician', id: musician.id })}
+                >
+                  <IconPencil size={13} />
+                  Edit
+                </button>
+                <button
+                  className="btn manage-edit manage-delete"
+                  onClick={() =>
+                    setDeleting({ kind: 'musician', id: musician.id, title: musician.name })
+                  }
                 >
                   <IconTrash size={13} />
                   Delete
@@ -286,6 +423,22 @@ export function ManagePage() {
         />
       )}
 
+      {editor?.kind === 'genre' && (
+        <GenreForm
+          initial={editingGenre}
+          onClose={() => setEditor(null)}
+          onSubmit={(draft) => saveGenre(draft, editingGenre?.id)}
+        />
+      )}
+
+      {editor?.kind === 'musician' && (
+        <MusicianForm
+          initial={editingMusician}
+          onClose={() => setEditor(null)}
+          onSubmit={(draft) => saveMusician(draft, editingMusician?.id)}
+        />
+      )}
+
       {deleting && (
         <Modal
           eyebrow="Remove from catalogue"
@@ -302,17 +455,26 @@ export function ManagePage() {
             </>
           }
         >
-          <p className="muted">
-            {deleting.kind === 'track'
-              ? 'The track, its audio and subtitle files are removed from storage.'
-              : deleting.kind === 'release'
-                ? 'The release is removed, but its tracks stay in the catalogue.'
-                : 'The artist is removed from the catalogue. This cannot be undone.'}
-          </p>
+          <p className="muted">{describeDeletion(deleting.kind)}</p>
         </Modal>
       )}
     </>
   );
+}
+
+function describeDeletion(kind: EntityKind): string {
+  switch (kind) {
+    case 'track':
+      return 'The track, its audio and subtitle files are removed from storage.';
+    case 'release':
+      return 'The release is removed, but its tracks stay in the catalogue.';
+    case 'artist':
+      return 'The artist is removed from the catalogue. This cannot be undone.';
+    case 'genre':
+      return 'The genre is removed from the catalogue and from artists that use it.';
+    case 'musician':
+      return 'The musician is removed from the catalogue and from artist lineups.';
+  }
 }
 
 function describeRelease(
@@ -354,9 +516,10 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
   const [duration, setDuration] = useState(initial ? formatDuration(initial.duration) : '');
   const [bandId, setBandId] = useState(String(initial?.bandIds[0] ?? bands[0]?.id ?? ''));
   const [genreIds, setGenreIds] = useState<number[]>(initial?.genreIds ?? []);
-  const [collectionId, setCollectionId] = useState(String(currentAlbumId ?? ''));
+  const [collectionId, setCollectionId] = useState(String(currentAlbumId ?? albums[0]?.id ?? ''));
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [subtitleFile, setSubtitleFile] = useState<File | null>(null);
+  const [removeSubtitles, setRemoveSubtitles] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -396,23 +559,21 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
       setError('Choose the artist this track belongs to.');
       return;
     }
+    if (!collectionId) {
+      setError('Choose the release this track belongs to.');
+      return;
+    }
     if (!seconds) {
       setError('Duration should look like 4:32 (or seconds).');
       return;
     }
-    if (!initial) {
-      if (!audioFile) {
-        setError('Choose an audio file to upload.');
-        return;
-      }
-      if (!subtitleFile) {
-        setError('Upload a WebVTT (.vtt) subtitles file with the audio.');
-        return;
-      }
-      if (!subtitleFile.name.toLowerCase().endsWith('.vtt')) {
-        setError('Subtitles must be a .vtt file.');
-        return;
-      }
+    if (!initial && !audioFile) {
+      setError('Choose an audio file to upload.');
+      return;
+    }
+    if (subtitleFile && !subtitleFile.name.toLowerCase().endsWith('.vtt')) {
+      setError('Subtitles must be a .vtt file.');
+      return;
     }
     setBusy(true);
     setError(null);
@@ -425,6 +586,7 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
         collectionId: collectionId ? Number(collectionId) : null,
         audioFile,
         subtitleFile,
+        removeSubtitles: Boolean(initial) && removeSubtitles && !subtitleFile,
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the track.');
@@ -478,16 +640,22 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
             />
           </div>
           <div className="field">
-            <label htmlFor="track-album">Album</label>
+            <label htmlFor="track-album">Release</label>
             <Select
               id="track-album"
               value={collectionId}
-              options={[
-                { value: '', label: 'No album (standalone)' },
-                ...albums.map((album) => ({ value: String(album.id), label: album.title })),
-              ]}
+              options={albums.map((album) => ({
+                value: String(album.id),
+                label: `${album.title} · ${releaseTypeLabel[album.collectionType]}`,
+              }))}
               onChange={setCollectionId}
+              placeholder={albums.length === 0 ? 'Create a release first' : 'Choose a release'}
             />
+            <span className="hint">
+              {albums.length === 0
+                ? 'Every track needs a release. Add one under Releases, then come back.'
+                : 'The release can be an album, single/EP or demo album.'}
+            </span>
           </div>
         </div>
 
@@ -507,40 +675,58 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
           </div>
         </div>
 
-        {!initial && (
-          <div className="form-row">
-            <div className="field">
-              <label htmlFor="track-file">Audio file</label>
-              <input
-                id="track-file"
-                type="file"
-                accept="audio/mpeg,audio/mp4,audio/flac,audio/x-flac,audio/wav,audio/ogg,.mp3,.m4a,.flac,.wav,.ogg"
-                className="input-file"
-                onChange={(event) => chooseAudio(event.target.files?.[0] ?? null)}
-                required
-              />
-              <span className="hint">
-                {audioFile
-                  ? `Selected: ${audioFile.name}`
+        <div className="form-row">
+          <div className="field">
+            <label htmlFor="track-file">{initial ? 'Replace audio (optional)' : 'Audio file'}</label>
+            <input
+              id="track-file"
+              type="file"
+              accept="audio/mpeg,audio/mp4,audio/flac,audio/x-flac,audio/wav,audio/ogg,.mp3,.m4a,.flac,.wav,.ogg"
+              className="input-file"
+              onChange={(event) => chooseAudio(event.target.files?.[0] ?? null)}
+              required={!initial}
+            />
+            <span className="hint">
+              {audioFile
+                ? `Selected: ${audioFile.name}`
+                : initial
+                  ? initial.trackPathId
+                    ? 'Audio is attached. Choose a file only to replace it.'
+                    : 'No audio attached yet. Choose a file to add playback.'
                   : 'MP3, M4A, FLAC, WAV or OGG. Duration is read from the file.'}
-              </span>
-            </div>
-            <div className="field">
-              <label htmlFor="track-subtitles">Subtitles (.vtt)</label>
-              <input
-                id="track-subtitles"
-                type="file"
-                accept=".vtt,text/vtt"
-                className="input-file"
-                onChange={(event) => setSubtitleFile(event.target.files?.[0] ?? null)}
-                required
-              />
-              <span className="hint">
-                {subtitleFile ? `Selected: ${subtitleFile.name}` : 'Required WebVTT file for the player.'}
-              </span>
-            </div>
+            </span>
           </div>
-        )}
+          <div className="field">
+            <label htmlFor="track-subtitles">Text import — subtitles (.vtt, optional)</label>
+            <input
+              id="track-subtitles"
+              type="file"
+              accept=".vtt,text/vtt"
+              className="input-file"
+              onChange={(event) => {
+                setSubtitleFile(event.target.files?.[0] ?? null);
+                if (event.target.files?.[0]) setRemoveSubtitles(false);
+              }}
+            />
+            <span className="hint">
+              {subtitleFile
+                ? `Selected: ${subtitleFile.name}`
+                : initial?.subtitlePathId
+                  ? 'Text is attached. Choose a .vtt only to replace it.'
+                  : 'Optional WebVTT text file for the player.'}
+            </span>
+            {initial?.subtitlePathId && !subtitleFile && (
+              <label className="check-row form-check">
+                <input
+                  type="checkbox"
+                  checked={removeSubtitles}
+                  onChange={(event) => setRemoveSubtitles(event.target.checked)}
+                />
+                <span>Remove existing text</span>
+              </label>
+            )}
+          </div>
+        </div>
 
         {error && (
           <p className="form-error" role="alert">
@@ -578,6 +764,7 @@ interface ReleaseFormProps {
 function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? '');
   const [collectionType, setCollectionType] = useState<CollectionType>(initial?.collectionType ?? 'ALBUM');
   const [trackIds, setTrackIds] = useState<number[]>(initial?.trackIds ?? []);
   const [artistFilter, setArtistFilter] = useState('');
@@ -610,7 +797,7 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ title, description, collectionType, trackIds });
+      await onSubmit({ title, description, imageUrl, collectionType, trackIds });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the release.');
       setBusy(false);
@@ -662,6 +849,19 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
             placeholder="What is this record about?"
             maxLength={300}
           />
+        </div>
+
+        <div className="field">
+          <label htmlFor="release-image">Cover image URL</label>
+          <input
+            id="release-image"
+            type="url"
+            className="input"
+            value={imageUrl}
+            onChange={(event) => setImageUrl(event.target.value)}
+            placeholder="https://…"
+          />
+          <span className="hint">Paste an external image URL — uploads are not supported by the API yet.</span>
         </div>
 
         <div className="field">
@@ -732,6 +932,7 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
   const [name, setName] = useState(initial?.name ?? '');
   const [geo, setGeo] = useState(initial?.geo ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? '');
   const [genreIds, setGenreIds] = useState<number[]>(initial?.genreIds ?? []);
   const [musicianIds, setMusicianIds] = useState<number[]>(initial?.musicianIds ?? []);
   const [error, setError] = useState<string | null>(null);
@@ -749,7 +950,7 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ name, geo, description, genreIds, musicianIds });
+      await onSubmit({ name, geo, description, imageUrl, genreIds, musicianIds });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the artist.');
       setBusy(false);
@@ -801,6 +1002,19 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
         </div>
 
         <div className="field">
+          <label htmlFor="artist-image">Image URL</label>
+          <input
+            id="artist-image"
+            type="url"
+            className="input"
+            value={imageUrl}
+            onChange={(event) => setImageUrl(event.target.value)}
+            placeholder="https://…"
+          />
+          <span className="hint">Paste an external image URL — uploads are not supported by the API yet.</span>
+        </div>
+
+        <div className="field">
           <label>Genres</label>
           <div className="chips form-chips">
             {genres.map((genre) => (
@@ -843,6 +1057,178 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
         <div className="form-actions">
           <button className="btn btn-primary" disabled={busy}>
             {busy ? 'Saving…' : initial ? 'Save artist' : 'Add artist'}
+          </button>
+          <button type="button" className="btn btn-quiet" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+interface GenreFormProps {
+  initial?: Genre;
+  onClose: () => void;
+  onSubmit: (draft: GenreDraft) => Promise<void>;
+}
+
+function GenreForm({ initial, onClose, onSubmit }: GenreFormProps) {
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!title.trim()) {
+      setError('A genre needs a title.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({ title, description });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the genre.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      eyebrow={initial ? 'Edit genre' : 'New genre'}
+      title={initial ? `Edit “${initial.title}”` : 'Add a genre'}
+      onClose={onClose}
+    >
+      <form className="form-grid" onSubmit={submit}>
+        <div className="field">
+          <label htmlFor="genre-title">Title</label>
+          <input
+            id="genre-title"
+            className="input"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Progressive Metal"
+            autoFocus
+            required
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="genre-description">Description</label>
+          <textarea
+            id="genre-description"
+            className="textarea"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="A line about the genre."
+            maxLength={300}
+          />
+        </div>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="form-actions">
+          <button className="btn btn-primary" disabled={busy}>
+            {busy ? 'Saving…' : initial ? 'Save genre' : 'Add genre'}
+          </button>
+          <button type="button" className="btn btn-quiet" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+interface MusicianFormProps {
+  initial?: Musician;
+  onClose: () => void;
+  onSubmit: (draft: MusicianDraft) => Promise<void>;
+}
+
+function MusicianForm({ initial, onClose, onSubmit }: MusicianFormProps) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [birthDate, setBirthDate] = useState(initial?.birthDate?.slice(0, 10) ?? '');
+  const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) {
+      setError('A musician needs a name.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({ name, birthDate, imageUrl });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the musician.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      eyebrow={initial ? 'Edit musician' : 'New musician'}
+      title={initial ? `Edit ${initial.name}` : 'Add a musician'}
+      onClose={onClose}
+    >
+      <form className="form-grid" onSubmit={submit}>
+        <div className="form-row">
+          <div className="field">
+            <label htmlFor="musician-name">Name</label>
+            <input
+              id="musician-name"
+              className="input"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Mikael Åkerfeldt"
+              autoFocus
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="musician-birth">Born</label>
+            <input
+              id="musician-birth"
+              type="date"
+              className="input"
+              value={birthDate}
+              onChange={(event) => setBirthDate(event.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="musician-image">Image URL</label>
+          <input
+            id="musician-image"
+            type="url"
+            className="input"
+            value={imageUrl}
+            onChange={(event) => setImageUrl(event.target.value)}
+            placeholder="https://…"
+          />
+          <span className="hint">Image uploads are not available yet — paste an external URL.</span>
+        </div>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="form-actions">
+          <button className="btn btn-primary" disabled={busy}>
+            {busy ? 'Saving…' : initial ? 'Save musician' : 'Add musician'}
           </button>
           <button type="button" className="btn btn-quiet" onClick={onClose}>
             Cancel

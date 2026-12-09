@@ -39,7 +39,12 @@ export function TrackRow({ track, queue, hideAlbum = false, onRemove }: TrackRow
           onClick={handlePlay}
           aria-label={active && playing ? `Pause ${track.title}` : `Play ${track.title}`}
         >
-          <Cover title={album?.title ?? track.title} seed={`album-${album?.id ?? track.id}`} size="sm" />
+          <Cover
+            title={album?.title ?? track.title}
+            seed={`album-${album?.id ?? track.id}`}
+            size="sm"
+            imageUrl={album?.imageUrl}
+          />
           <span className="track-play-overlay">
             {active && playing ? <IconPause size={14} /> : <IconPlay size={14} />}
           </span>

@@ -37,8 +37,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((cause: unknown) => {
         if (!active) return;
-        // A network failure keeps the cached session; a bad token is cleared by the API layer.
-        if (cause instanceof Error && 'status' in cause && (cause as { status: number }).status === 0) return;
+        // Transient failures keep the cached session; a bad token is cleared by the API layer.
+        const status = cause instanceof Error && 'status' in cause ? (cause as { status: number }).status : -1;
+        if (status === 0 || status === 504) return;
         clearSession();
         setSession(null);
       })

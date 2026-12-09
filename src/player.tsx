@@ -11,12 +11,51 @@ interface PlayerValue {
   progress: number;
   duration: number;
   error: string | null;
+  captions: string | null;
+  captionsAvailable: boolean;
+  captionsEnabled: boolean;
   play: (trackId: number, queue?: number[]) => void;
   toggle: () => void;
   next: () => void;
   previous: () => void;
   seek: (seconds: number) => void;
+  toggleCaptions: () => void;
   close: () => void;
+}
+
+interface Cue {
+  start: number;
+  end: number;
+  text: string;
+}
+
+function parseTimestamp(value: string): number | null {
+  const match = value.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?$/);
+  if (!match) return null;
+  const hours = Number(match[1] ?? 0);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  const millis = Number((match[4] ?? '0').padEnd(3, '0'));
+  return hours * 3600 + minutes * 60 + seconds + millis / 1000;
+}
+
+function parseVtt(source: string): Cue[] {
+  const cues: Cue[] = [];
+  for (const block of source.replace(/\r/g, '').split(/\n{2,}/)) {
+    const lines = block.split('\n').filter((line) => line.trim());
+    const times = lines.findIndex((line) => line.includes('-->'));
+    if (times < 0) continue;
+    const [startRaw, endRaw] = lines[times].split('-->');
+    const start = parseTimestamp(startRaw.trim());
+    const end = parseTimestamp((endRaw ?? '').trim().split(/\s+/)[0] ?? '');
+    const text = lines
+      .slice(times + 1)
+      .join(' ')
+      .replace(/<[^>]*>/g, '')
+      .trim();
+    if (start !== null && end !== null && text) cues.push({ start, end, text });
+  }
+  return cues;
 }
 
 interface CachedStream {
@@ -66,6 +105,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [cues, setCues] = useState<Cue[]>([]);
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
 
   const currentId = queue[index] ?? null;
   const current = currentId !== null ? trackById.get(currentId) ?? null : null;
@@ -159,6 +200,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setError(null);
     setLoading(false);
     setPlaying(false);
+    setCues([]);
   }, [audio]);
 
   useEffect(() => {
@@ -168,6 +210,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setDuration(track?.duration ?? 0);
     setError(null);
     setLoading(true);
+    setCues([]);
 
     if (!token) {
       setError('You need to sign in to play music.');
@@ -182,6 +225,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         audio.src = stream.audioUrl;
         audio.load();
         if (wantPlay.current) attemptPlay();
+        if (stream.subtitlesUrl) {
+          fetch(stream.subtitlesUrl)
+            .then((response) => (response.ok ? response.text() : ''))
+            .then((text) => {
+              if (active) setCues(text ? parseVtt(text) : []);
+            })
+            .catch(() => {
+              if (active) setCues([]);
+            });
+        }
       })
       .catch((cause: unknown) => {
         if (!active) return;
@@ -259,6 +312,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
   }, [audio, queue]);
 
+  const toggleCaptions = useCallback(() => setCaptionsEnabled((enabled) => !enabled), []);
+
+  const captionsAvailable = cues.length > 0;
+  const captions = captionsEnabled
+    ? cues.find((cue) => progress >= cue.start && progress <= cue.end)?.text ?? null
+    : null;
+
   useEffect(() => () => audio.pause(), [audio]);
 
   const value = useMemo(
@@ -269,14 +329,35 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       progress,
       duration,
       error,
+      captions,
+      captionsAvailable,
+      captionsEnabled,
       play,
       toggle,
       next,
       previous,
       seek,
+      toggleCaptions,
       close,
     }),
-    [current, playing, loading, progress, duration, error, play, toggle, next, previous, seek, close],
+    [
+      current,
+      playing,
+      loading,
+      progress,
+      duration,
+      error,
+      captions,
+      captionsAvailable,
+      captionsEnabled,
+      play,
+      toggle,
+      next,
+      previous,
+      seek,
+      toggleCaptions,
+      close,
+    ],
   );
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;

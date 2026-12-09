@@ -6,7 +6,23 @@ import { Cover } from './Cover';
 import { IconClose, IconNext, IconPause, IconPlay, IconPrev } from './Icons';
 
 export function PlayerBar() {
-  const { current, playing, loading, progress, duration, error, toggle, next, previous, seek, close } = usePlayer();
+  const {
+    current,
+    playing,
+    loading,
+    progress,
+    duration,
+    error,
+    captions,
+    captionsAvailable,
+    captionsEnabled,
+    toggle,
+    next,
+    previous,
+    seek,
+    toggleCaptions,
+    close,
+  } = usePlayer();
   const { getBands, albumForTrack } = useLibrary();
 
   if (!current) return null;
@@ -20,8 +36,18 @@ export function PlayerBar() {
 
   return (
     <div className="player" role="region" aria-label="Player">
+      {captions && (
+        <div className="player-caption" aria-live="off">
+          <span>{captions}</span>
+        </div>
+      )}
       <div className="player-track">
-        <Cover title={album?.title ?? current.title} seed={`album-${album?.id ?? current.id}`} size="sm" />
+        <Cover
+          title={album?.title ?? current.title}
+          seed={`album-${album?.id ?? current.id}`}
+          size="sm"
+          imageUrl={album?.imageUrl}
+        />
         <div className="player-meta">
           <div className="player-title">{current.title}</div>
           <div className="player-sub">
@@ -47,6 +73,17 @@ export function PlayerBar() {
           <button className="icon-btn" onClick={next} aria-label="Next track">
             <IconNext />
           </button>
+          {captionsAvailable && (
+            <button
+              type="button"
+              className={`player-cc${captionsEnabled ? ' is-active' : ''}`}
+              onClick={toggleCaptions}
+              aria-pressed={captionsEnabled}
+              aria-label={captionsEnabled ? 'Hide subtitles' : 'Show subtitles'}
+            >
+              CC
+            </button>
+          )}
         </div>
         <div className="player-timeline">
           <span className="player-time">{formatDuration(progress)}</span>

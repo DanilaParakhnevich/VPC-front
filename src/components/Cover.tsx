@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { initials } from '../lib/format';
 
 const palettes: Array<[string, string]> = [
@@ -23,18 +23,40 @@ interface CoverProps {
   seed?: string;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'fluid';
   shape?: 'square' | 'round';
+  imageUrl?: string | null;
 }
 
-export function Cover({ title, seed = title, size = 'md', shape = 'square' }: CoverProps) {
+export function Cover({ title, seed = title, size = 'md', shape = 'square', imageUrl }: CoverProps) {
   const [from, to] = palettes[hashString(seed) % palettes.length];
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [imageUrl]);
+
+  const showImage = Boolean(imageUrl) && !failed;
+
   return (
     <div
       className={`cover cover-${size} cover-${shape}`}
       style={{ '--cover-from': from, '--cover-to': to } as CSSProperties}
       aria-hidden="true"
     >
-      <span className="cover-letter">{shape === 'round' ? initials(title) : title.charAt(0).toUpperCase()}</span>
-      {shape === 'square' && <span className="cover-vinyl" />}
+      {showImage ? (
+        <img
+          className="cover-img"
+          src={imageUrl ?? undefined}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <>
+          <span className="cover-letter">{shape === 'round' ? initials(title) : title.charAt(0).toUpperCase()}</span>
+          {shape === 'square' && <span className="cover-vinyl" />}
+        </>
+      )}
     </div>
   );
 }

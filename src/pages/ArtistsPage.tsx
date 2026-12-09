@@ -22,7 +22,13 @@ export function ArtistsPage() {
           return (
             <article key={band.id} className="artist-card">
               <Link to={`/artists/${band.id}`} className="artist-card-main">
-                <Cover title={band.name} seed={`band-${band.id}`} size="fluid" shape="round" />
+                <Cover
+                  title={band.name}
+                  seed={`band-${band.id}`}
+                  size="fluid"
+                  shape="round"
+                  imageUrl={band.imageUrl}
+                />
                 <p className="artist-name">{band.name}</p>
                 <p className="artist-geo">{band.geo}</p>
               </Link>

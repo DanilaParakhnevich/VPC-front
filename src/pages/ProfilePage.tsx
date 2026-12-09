@@ -89,7 +89,13 @@ export function ProfilePage() {
       <div className="profile-grid">
         <section className="card">
           <div className="profile-identity">
-            <Cover title={user.username} seed={user.email || user.username} size="xl" shape="round" />
+            <Cover
+              title={user.username}
+              seed={user.email || user.username}
+              size="xl"
+              shape="round"
+              imageUrl={user.avatarUrl}
+            />
             <div>
               <h2 className="profile-name">{user.username}</h2>
               <p className="profile-email">{user.email}</p>

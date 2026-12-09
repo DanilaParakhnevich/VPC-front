@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, type UserDraft } from '../api';
 import { useAuth } from '../auth';
 import { Cover } from '../components/Cover';
-import { IconPencil } from '../components/Icons';
+import { IconPencil, IconSearch } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { PageHead } from '../components/PageHead';
 import { Select } from '../components/Select';
@@ -22,20 +22,39 @@ export function UsersPage() {
   const [users, setUsers] = useState<User[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
-
-  const refresh = useCallback(async () => {
-    if (!token) return;
-    try {
-      setUsers(await api.listUsers(token));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load accounts.');
-      setUsers([]);
-    }
-  }, [token]);
+  const [usernameLike, setUsernameLike] = useState('');
+  const [emailLike, setEmailLike] = useState('');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (!token) return;
+    let active = true;
+    setBusy(true);
+    const timer = setTimeout(() => {
+      api
+        .listUsers(token, {
+          usernameLike: usernameLike.trim() || undefined,
+          emailLike: emailLike.trim() || undefined,
+        })
+        .then((list) => {
+          if (!active) return;
+          setUsers(list);
+          setError(null);
+        })
+        .catch((cause: unknown) => {
+          if (!active) return;
+          setError(cause instanceof Error ? cause.message : 'Could not load accounts.');
+          setUsers([]);
+        })
+        .finally(() => {
+          if (active) setBusy(false);
+        });
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [token, usernameLike, emailLike]);
 
   const save = async (draft: UserDraft) => {
     if (!token || !editing) return;
@@ -53,8 +72,31 @@ export function UsersPage() {
         title="Users"
         description="Every account in the collection, with the role and reach that comes with it."
       >
-        <span className="section-meta">{users ? `${users.length} accounts` : 'Loading…'}</span>
+        <span className="section-meta">
+          {users === null || busy ? 'Loading…' : `${users.length} accounts`}
+        </span>
       </PageHead>
+
+      <div className="filters">
+        <label className="search">
+          <IconSearch />
+          <input
+            value={usernameLike}
+            onChange={(event) => setUsernameLike(event.target.value)}
+            placeholder="Filter by username"
+            aria-label="Filter accounts by username"
+          />
+        </label>
+        <label className="search">
+          <IconSearch />
+          <input
+            value={emailLike}
+            onChange={(event) => setEmailLike(event.target.value)}
+            placeholder="Filter by email"
+            aria-label="Filter accounts by email"
+          />
+        </label>
+      </div>
 
       {error && (
         <p className="form-error" role="alert">
@@ -77,7 +119,13 @@ export function UsersPage() {
             return (
               <div className="manage-row user-row" key={candidate.id}>
                 <div className="manage-main">
-                  <Cover title={candidate.username} seed={candidate.email} size="sm" shape="round" />
+                  <Cover
+                    title={candidate.username}
+                    seed={candidate.email}
+                    size="sm"
+                    shape="round"
+                    imageUrl={candidate.avatarUrl}
+                  />
                   <div className="manage-text">
                     <p className="manage-title">
                       {candidate.username}
@@ -107,6 +155,7 @@ export function UsersPage() {
               </div>
             );
           })}
+          {users.length === 0 && <p className="empty">No accounts match those filters.</p>}
         </div>
       )}
 

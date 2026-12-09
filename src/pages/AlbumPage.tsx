@@ -43,7 +43,12 @@ export function AlbumPage() {
       </Link>
 
       <div className="detail-head">
-        <Cover title={collection.title} seed={`album-${collection.id}`} size="xl" />
+        <Cover
+          title={collection.title}
+          seed={`album-${collection.id}`}
+          size="xl"
+          imageUrl={collection.imageUrl}
+        />
         <div className="detail-info">
           <p className="eyebrow">
             {collectionTypeLabel[collection.collectionType]} · from the shelf

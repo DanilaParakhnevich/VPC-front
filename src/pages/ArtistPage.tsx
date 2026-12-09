@@ -39,7 +39,13 @@ export function ArtistPage() {
       </Link>
 
       <div className="detail-head">
-        <Cover title={band.name} seed={`band-${band.id}`} size="xl" shape="round" />
+        <Cover
+          title={band.name}
+          seed={`band-${band.id}`}
+          size="xl"
+          shape="round"
+          imageUrl={band.imageUrl}
+        />
         <div className="detail-info">
           <p className="eyebrow">Artist{band.geo ? ` · ${band.geo}` : ''}</p>
           <h1 className="detail-title">{band.name}</h1>
@@ -73,7 +79,13 @@ export function ArtistPage() {
           <ul className="people">
             {members.map((musician) => (
               <li key={musician.id} className="person">
-                <Cover title={musician.name} seed={`musician-${musician.id}`} size="sm" shape="round" />
+                <Cover
+                  title={musician.name}
+                  seed={`musician-${musician.id}`}
+                  size="sm"
+                  shape="round"
+                  imageUrl={musician.imageUrl}
+                />
                 <div>
                   <p className="person-name">{musician.name}</p>
                   {musician.birthDate && <p className="person-meta">b. {formatDate(musician.birthDate)}</p>}

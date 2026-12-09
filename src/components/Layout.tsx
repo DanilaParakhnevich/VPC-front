@@ -161,7 +161,13 @@ export function Layout() {
               aria-haspopup="menu"
               aria-expanded={menuOpen}
             >
-              <Cover title={user?.username ?? '?'} seed={user?.email ?? 'vpc'} size="sm" shape="round" />
+              <Cover
+                title={user?.username ?? '?'}
+                seed={user?.email ?? 'vpc'}
+                size="sm"
+                shape="round"
+                imageUrl={user?.avatarUrl}
+              />
               <span className="user-chip-text">
                 <span className="user-name">{user?.username}</span>
                 <span className="user-email">{user?.email}</span>
