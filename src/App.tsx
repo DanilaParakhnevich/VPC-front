@@ -3,13 +3,13 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { Layout } from './components/Layout';
 import { LibraryProvider } from './library';
-import { readSection, sectionHome } from './lib/navigation';
 import { PlayerProvider } from './player';
 import { AlbumPage } from './pages/AlbumPage';
 import { AlbumsPage } from './pages/AlbumsPage';
 import { ArtistPage } from './pages/ArtistPage';
 import { ArtistsPage } from './pages/ArtistsPage';
 import { AuthPage } from './pages/AuthPage';
+import { BrowsePage } from './pages/BrowsePage';
 import { GenresPage } from './pages/GenresPage';
 import { ManagePage } from './pages/ManagePage';
 import { PlaylistPage } from './pages/PlaylistPage';
@@ -27,8 +27,7 @@ function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }
 }
 
 function HomeRedirect() {
-  const { user } = useAuth();
-  return <Navigate to={sectionHome(readSection(), user?.role ?? 'USER')} replace />;
+  return <Navigate to="/browse" replace />;
 }
 
 function ProtectedLayout() {
@@ -62,6 +61,7 @@ export default function App() {
           <Route path="/register" element={<AuthPage mode="register" />} />
           <Route element={<ProtectedLayout />}>
             <Route index element={<HomeRedirect />} />
+            <Route path="browse" element={<BrowsePage />} />
             <Route path="tracks" element={<TracksPage />} />
             <Route path="albums" element={<AlbumsPage />} />
             <Route path="albums/:id" element={<AlbumPage />} />

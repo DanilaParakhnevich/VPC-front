@@ -4,47 +4,25 @@ import { useAuth } from '../auth';
 import { useLibrary } from '../library';
 import { Cover } from './Cover';
 import { PlayerBar } from './PlayerBar';
-import { Select } from './Select';
 import { SubtitlesPanel } from './SubtitlesPanel';
 import {
   IconChevron,
-  IconDisc,
+  IconCompass,
+  IconHeart,
   IconLayers,
   IconLogout,
-  IconMusic,
-  IconPhoto,
   IconShield,
   IconSidebar,
-  IconTag,
   IconUser,
   IconUsers,
-  IconVideo,
 } from './Icons';
 
-type Section = 'music' | 'photos' | 'videos' | 'moderating';
-
-interface NavItem {
+interface TabItem {
   to: string;
   label: string;
-  icon: typeof IconMusic;
-  end: boolean;
-  count?: number;
+  icon: typeof IconCompass;
+  end?: boolean;
 }
-
-const sections: Array<{ value: Section; label: string; to: string; icon: typeof IconMusic }> = [
-  { value: 'music', label: 'Music', to: '/playlists', icon: IconMusic },
-  { value: 'photos', label: 'Photos', to: '/photos', icon: IconPhoto },
-  { value: 'videos', label: 'Video', to: '/videos', icon: IconVideo },
-  { value: 'moderating', label: 'Moderating', to: '/manage', icon: IconShield },
-];
-
-const musicNav: NavItem[] = [
-  { to: '/tracks', label: 'Tracks', icon: IconMusic, end: true },
-  { to: '/albums', label: 'Albums', icon: IconDisc, end: false },
-  { to: '/artists', label: 'Artists', icon: IconUsers, end: false },
-  { to: '/genres', label: 'Genres', icon: IconTag, end: false },
-  { to: '/playlists', label: 'Playlists', icon: IconLayers, end: true },
-];
 
 const roleSummary = {
   USER: 'Listener · playlists',
@@ -54,7 +32,7 @@ const roleSummary = {
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const { tracks, collections, bands, genres, playlists } = useLibrary();
+  const { playlists } = useLibrary();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -68,40 +46,16 @@ export function Layout() {
   });
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const section: Section =
-    location.pathname.startsWith('/manage') || location.pathname.startsWith('/users')
-      ? 'moderating'
-      : location.pathname.startsWith('/photos')
-        ? 'photos'
-        : location.pathname.startsWith('/videos')
-          ? 'videos'
-          : 'music';
-
-  const currentSection = sections.find((entry) => entry.value === section) ?? sections[0];
-  const SectionIcon = currentSection.icon;
-  const availableSections = sections.filter(
-    (entry) => entry.value !== 'moderating' || user?.role !== 'USER',
-  );
-  const navItems: NavItem[] =
-    section === 'music'
-      ? musicNav.map((item) => ({
-          ...item,
-          count: {
-            '/tracks': tracks.length,
-            '/albums': collections.length,
-            '/artists': bands.length,
-            '/genres': genres.length,
-            '/playlists': playlists.length,
-          }[item.to],
-        }))
-      : section === 'moderating'
-        ? [
-            { to: '/manage', label: 'Catalog', icon: IconShield, end: false },
-            ...(user?.role === 'ADMIN'
-              ? [{ to: '/users', label: 'Users', icon: IconUsers, end: false }]
-              : []),
-          ]
-        : [];
+  const likedPlaylist = playlists.find((playlist) => playlist.isDefault);
+  const customPlaylists = playlists.filter((playlist) => !playlist.isDefault);
+  const tabs: TabItem[] = [
+    { to: '/browse', label: 'Browse', icon: IconCompass, end: true },
+    { to: '/playlists', label: 'Playlists', icon: IconLayers, end: true },
+    ...(likedPlaylist
+      ? [{ to: `/playlists/${likedPlaylist.id}`, label: 'Liked songs', icon: IconHeart }]
+      : []),
+  ];
+  const canModerate = Boolean(user && user.role !== 'USER');
 
   useEffect(() => {
     setMenuOpen(false);
@@ -114,14 +68,6 @@ export function Layout() {
       // storage may be unavailable; the toggle still works for this session
     }
   }, [sidebarCollapsed]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('vpc-section', section);
-    } catch {
-      // storage may be unavailable; navigation still works
-    }
-  }, [section]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -171,6 +117,62 @@ export function Layout() {
           </button>
         </div>
 
+        <nav className="nav" aria-label="Main navigation">
+          <div className="nav-tabs">
+            {tabs.map(({ to, label, icon: Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                className={({ isActive }) => `nav-item nav-tab${isActive ? ' is-active' : ''}`}
+              >
+                <Icon />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          </div>
+
+          {customPlaylists.length > 0 && (
+            <div className="nav-library">
+              <p className="nav-label">Your playlists</p>
+              <div className="nav-playlists">
+                {customPlaylists.map((playlist) => (
+                  <NavLink
+                    key={playlist.id}
+                    to={`/playlists/${playlist.id}`}
+                    className={({ isActive }) => `nav-playlist${isActive ? ' is-active' : ''}`}
+                  >
+                    <span className="nav-playlist-name">{playlist.title}</span>
+                    <span className="nav-playlist-count">{playlist.trackCount}</span>
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {canModerate && (
+            <div className="nav-staff">
+              <p className="nav-label">Studio</p>
+              <NavLink
+                to="/manage"
+                className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
+              >
+                <IconShield />
+                <span>Moderating</span>
+              </NavLink>
+              {user?.role === 'ADMIN' && (
+                <NavLink
+                  to="/users"
+                  className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
+                >
+                  <IconUsers />
+                  <span>Users</span>
+                </NavLink>
+              )}
+            </div>
+          )}
+        </nav>
+
         <div className="sidebar-account">
           <div className="account-menu" ref={menuRef}>
             <button
@@ -211,44 +213,7 @@ export function Layout() {
               </div>
             )}
           </div>
-
-          <Select
-            className="section-switch"
-            align="end"
-            value={section}
-            ariaLabel="Switch section"
-            leading={<SectionIcon size={15} />}
-            options={availableSections.map((entry) => ({ value: entry.value, label: entry.label }))}
-            onChange={(next) => {
-              const target = sections.find((entry) => entry.value === next);
-              if (target) navigate(target.to);
-            }}
-          />
         </div>
-
-        <nav className="nav" aria-label={`${currentSection.label} navigation`}>
-          {navItems.map(({ to, label, icon: Icon, end, count }) => (
-            <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}>
-              <Icon />
-              <span>{label}</span>
-              {count !== undefined && <span className="nav-count">{count}</span>}
-            </NavLink>
-          ))}
-          {section === 'music' && playlists.length > 0 && (
-            <div className="nav-playlists">
-              {playlists.map((playlist) => (
-                <NavLink
-                  key={playlist.id}
-                  to={`/playlists/${playlist.id}`}
-                  className={({ isActive }) => `nav-playlist${isActive ? ' is-active' : ''}`}
-                >
-                  <span className="nav-playlist-name">{playlist.title}</span>
-                  <span className="nav-playlist-count">{playlist.trackCount}</span>
-                </NavLink>
-              ))}
-            </div>
-          )}
-        </nav>
       </aside>
 
       {sidebarCollapsed && (

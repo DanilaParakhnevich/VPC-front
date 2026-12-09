@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useAppearance } from '../appearance';
+import { usePlayer } from '../player';
 import { Cover } from './Cover';
-import { IconClose, IconExpand, IconPause, IconPlay } from './Icons';
+import { IconClose, IconExpand, IconPause, IconPlay, IconWaveform } from './Icons';
+import { ArtworkBeatBars } from './Visualizer';
 
 interface ReleaseArtworkProps {
   title: string;
@@ -10,6 +12,8 @@ interface ReleaseArtworkProps {
   imageUrl?: string | null;
   subtitle?: string;
   size: 'sm' | 'xl';
+  visualizer?: boolean;
+  onToggleVisualizer?: () => void;
 }
 
 export function ReleaseArtwork(props: ReleaseArtworkProps) {
@@ -33,12 +37,22 @@ export function ReleaseArtwork(props: ReleaseArtworkProps) {
   );
 }
 
-function ArtworkViewer({ title, seed, imageUrl, subtitle, onClose }: ReleaseArtworkProps & { onClose: () => void }) {
+function ArtworkViewer({
+  title,
+  seed,
+  imageUrl,
+  subtitle,
+  visualizer,
+  onToggleVisualizer,
+  onClose,
+}: ReleaseArtworkProps & { onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const { reducedMotion } = useAppearance();
+  const { analyser, playing } = usePlayer();
   const [motion, setMotion] = useState(true);
   const moving = motion && !reducedMotion;
+  const beatActive = Boolean(visualizer) && playing && moving;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -88,7 +102,20 @@ function ArtworkViewer({ title, seed, imageUrl, subtitle, onClose }: ReleaseArtw
         <Cover title={title} seed={seed} imageUrl={imageUrl} size="fluid" />
       </div>
       <div className="artwork-shade" />
+      {visualizer && <ArtworkBeatBars analyser={analyser} active={beatActive} />}
       <div className="artwork-toolbar">
+        {onToggleVisualizer && (
+          <button
+            type="button"
+            className={`artwork-tool${visualizer ? ' is-active' : ''}`}
+            aria-pressed={Boolean(visualizer)}
+            aria-label={visualizer ? 'Hide beat visuals' : 'Show beat visuals'}
+            title={visualizer ? 'Hide beat visuals' : 'Show beat visuals'}
+            onClick={onToggleVisualizer}
+          >
+            <IconWaveform size={18} />
+          </button>
+        )}
         {!reducedMotion && (
           <button
             type="button"

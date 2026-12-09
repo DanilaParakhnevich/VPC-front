@@ -13,6 +13,7 @@ interface PlayerValue {
   duration: number;
   error: string | null;
   cues: Cue[];
+  analyser: AnalyserNode | null;
   volume: number;
   muted: boolean;
   repeatMode: RepeatMode;
@@ -71,6 +72,32 @@ interface CachedStream {
 }
 
 const streamCache = new Map<number, CachedStream>();
+const corsSupport = new Map<string, boolean>();
+
+async function canAnalyseStream(url: string): Promise<boolean> {
+  let origin: string;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return false;
+  }
+  const cached = corsSupport.get(origin);
+  if (cached !== undefined) return cached;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 2000);
+  try {
+    const response = await fetch(url, { headers: { Range: 'bytes=0-1' }, signal: controller.signal });
+    if (!response.ok) throw new Error('CORS probe failed');
+    await response.body?.cancel();
+    corsSupport.set(origin, true);
+    return true;
+  } catch {
+    corsSupport.set(origin, false);
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 async function resolveStream(trackId: number, token: string): Promise<CachedStream> {
   const cached = streamCache.get(trackId);
@@ -120,6 +147,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [cues, setCues] = useState<Cue[]>([]);
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const corsAllowedRef = useRef(false);
   const [volume, setVolumeState] = useState(() => {
     try {
       const raw = localStorage.getItem('vpc-volume');
@@ -249,8 +279,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.play().catch(() => setPlaying(false));
   }, [audio]);
 
+  const ensureAnalyser = useCallback(() => {
+    if (!corsAllowedRef.current) return;
+    let context = audioContextRef.current;
+    if (!context) {
+      try {
+        context = new AudioContext();
+        const source = context.createMediaElementSource(audio);
+        const node = context.createAnalyser();
+        node.fftSize = 256;
+        node.smoothingTimeConstant = 0.72;
+        source.connect(node);
+        node.connect(context.destination);
+        audioContextRef.current = context;
+        setAnalyser(node);
+      } catch {
+        // Web Audio is unavailable; the player keeps working without analysis.
+        audioContextRef.current = null;
+        return;
+      }
+    }
+    if (context.state === 'suspended') void context.resume();
+  }, [audio]);
+
   const play = useCallback(
     (trackId: number, nextQueue?: number[]) => {
+      ensureAnalyser();
       const resolved = nextQueue && nextQueue.length > 0 ? nextQueue : [trackId];
       wantPlay.current = true;
       setError(null);
@@ -264,11 +318,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setIndex(Math.max(0, resolved.indexOf(trackId)));
       pendingSeek.current = null;
     },
-    [audio, attemptPlay, currentId],
+    [audio, attemptPlay, currentId, ensureAnalyser],
   );
 
   const toggle = useCallback(() => {
     if (!current) return;
+    ensureAnalyser();
     if (audio.paused) {
       wantPlay.current = true;
       if (!audio.getAttribute('src') || error) {
@@ -285,7 +340,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } else {
       audio.pause();
     }
-  }, [audio, attemptPlay, current, error]);
+  }, [audio, attemptPlay, current, error, ensureAnalyser]);
 
   const next = useCallback(() => {
     setError(null);
@@ -373,8 +428,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
     let active = true;
     resolveStream(currentId, token)
-      .then((stream) => {
+      .then(async (stream) => {
         if (!active) return;
+        const cors = await canAnalyseStream(stream.audioUrl);
+        if (!active) return;
+        corsAllowedRef.current = cors || Boolean(audioContextRef.current);
+        if (corsAllowedRef.current) audio.crossOrigin = 'anonymous';
+        else audio.removeAttribute('crossorigin');
         audio.src = stream.audioUrl;
         audio.load();
         if (wantPlay.current) attemptPlay();
@@ -424,6 +484,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
     const onPlay = () => {
       setPlaying(true);
+      ensureAnalyser();
       pushState();
     };
     const onPause = () => {
@@ -502,7 +563,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
     };
-  }, [audio, attemptPlay, pushState]);
+  }, [audio, attemptPlay, ensureAnalyser, pushState]);
 
   const setVolume = useCallback((value: number) => {
     const next = Math.min(1, Math.max(0, value));
@@ -527,6 +588,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       duration,
       error,
       cues,
+      analyser,
       volume,
       muted,
       repeatMode,
@@ -550,6 +612,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       duration,
       error,
       cues,
+      analyser,
       volume,
       muted,
       repeatMode,

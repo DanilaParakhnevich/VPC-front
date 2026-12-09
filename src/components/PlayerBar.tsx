@@ -1,10 +1,11 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAppearance } from '../appearance';
 import { collectionTypeLabel } from '../lib/collections';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
 import { ReleaseArtwork } from './ReleaseArtwork';
+import { MiniBeatBars } from './Visualizer';
 import {
   IconClose,
   IconNext,
@@ -16,6 +17,7 @@ import {
   IconSubtitles,
   IconVolume,
   IconVolumeMuted,
+  IconWaveform,
 } from './Icons';
 
 interface PlayerBarProps {
@@ -31,6 +33,7 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
     progress,
     duration,
     error,
+    analyser,
     volume,
     muted,
     repeatMode,
@@ -47,9 +50,24 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
   } = usePlayer();
   const { getBands, albumForTrack } = useLibrary();
   const { reducedMotion } = useAppearance();
+  const [visualizer, setVisualizer] = useState(() => {
+    try {
+      return localStorage.getItem('vpc-visualizer') !== 'off';
+    } catch {
+      return true;
+    }
+  });
   const trackRef = useRef<HTMLDivElement>(null);
   const volumeControlRef = useRef<HTMLDivElement>(null);
   const volumeRef = useRef(volume);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('vpc-visualizer', visualizer ? 'on' : 'off');
+    } catch {
+      // storage may be unavailable; the toggle still works for this session
+    }
+  }, [visualizer]);
 
   useEffect(() => {
     volumeRef.current = volume;
@@ -96,6 +114,8 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
           size="sm"
           imageUrl={album?.imageUrl}
           subtitle={[album ? collectionTypeLabel[album.collectionType] : '', artist].filter(Boolean).join(' · ')}
+          visualizer={visualizer}
+          onToggleVisualizer={() => setVisualizer((value) => !value)}
         />
         <div className="player-meta">
           <div className="player-title">{current.title}</div>
@@ -156,6 +176,16 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
           >
             <IconSubtitles size={16} />
           </button>
+          <button
+            type="button"
+            className={`player-mode player-visual${visualizer ? ' is-active' : ''}`}
+            onClick={() => setVisualizer((value) => !value)}
+            aria-pressed={visualizer}
+            aria-label={visualizer ? 'Hide beat visuals' : 'Show beat visuals'}
+            title={visualizer ? 'Hide beat visuals' : 'Show beat visuals'}
+          >
+            <IconWaveform size={16} />
+          </button>
         </div>
         <div className="player-timeline">
           <span className="player-time">{formatDuration(progress)}</span>
@@ -179,6 +209,7 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
       </div>
 
       <div className="player-side">
+        {visualizer && <MiniBeatBars analyser={analyser} active={playing && !reducedMotion} />}
         <div className="player-volume" ref={volumeControlRef} title="Scroll to adjust volume">
           <button
             type="button"

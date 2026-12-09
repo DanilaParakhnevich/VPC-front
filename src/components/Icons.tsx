@@ -230,6 +230,19 @@ export const IconSubtitles = ({ size = 16, className }: IconProps) => (
   </svg>
 );
 
+export const IconCompass = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z" />
+  </svg>
+);
+
+export const IconWaveform = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M4 10v4M8 6.5v11M12 8.5v7M16 4.5v15M20 9v6" />
+  </svg>
+);
+
 export const IconExpand = ({ size = 16, className }: IconProps) => (
   <svg {...common(size)} className={className}>
     <path d="M9 4H4v5" />
