@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   api,
   type BandDraft,
@@ -11,6 +11,7 @@ import { useAuth } from '../auth';
 import { Cover } from '../components/Cover';
 import { IconPencil, IconPlus, IconTrash } from '../components/Icons';
 import { Modal } from '../components/Modal';
+import { MultiPicker } from '../components/MultiPicker';
 import { PageHead } from '../components/PageHead';
 import { Select } from '../components/Select';
 import { formatDate, formatDuration } from '../lib/format';
@@ -26,7 +27,7 @@ type DeleteTarget = { kind: EntityKind; id: number; title: string };
 const tabLabels: Record<Tab, string> = {
   tracks: 'Tracks',
   releases: 'Releases',
-  artists: 'Artists',
+  artists: 'Bands',
   genres: 'Genres',
   musicians: 'Musicians',
 };
@@ -34,7 +35,7 @@ const tabLabels: Record<Tab, string> = {
 const newLabel: Record<Tab, string> = {
   tracks: 'Upload track',
   releases: 'New release',
-  artists: 'New artist',
+  artists: 'New band',
   genres: 'New genre',
   musicians: 'New musician',
 };
@@ -123,6 +124,40 @@ export function ManagePage() {
     setEditor(null);
   };
 
+  const quickCreateArtist = async (name: string) => {
+    if (!token) throw new Error('You are not signed in.');
+    const id = await api.saveBand(token, {
+      name,
+      description: '',
+      geo: '',
+      imageUrl: '',
+      genreIds: [],
+      musicianIds: [],
+    });
+    await reload();
+    return id;
+  };
+
+  const quickCreateGenre = async (title: string) => {
+    if (!token) throw new Error('You are not signed in.');
+    const id = await api.saveGenre(token, { title, description: '' });
+    await reload();
+    return id;
+  };
+
+  const quickCreateRelease = async (title: string, collectionType: CollectionType) => {
+    if (!token) throw new Error('You are not signed in.');
+    const id = await api.saveCollection(token, {
+      title,
+      description: '',
+      imageUrl: '',
+      collectionType,
+      trackIds: [],
+    });
+    await reload();
+    return id;
+  };
+
   const editingTrack = editor?.kind === 'track' && editor.id ? trackById.get(editor.id) : undefined;
   const editingRelease =
     editor?.kind === 'release' && editor.id ? collectionById.get(editor.id) : undefined;
@@ -136,7 +171,7 @@ export function ManagePage() {
       <PageHead
         eyebrow="Curator tools"
         title="Manage"
-        description="Add artists, releases, genres and musicians, then upload tracks with an author and a release. Albums take their artist from the tracks on them."
+        description="A band is the artist on a release; musicians are the people inside it. Upload tracks with a band and a release, and attach the musicians from the band side."
       >
         <button className="btn btn-primary" onClick={() => open({ kind: tabToKind[tab] })}>
           <IconPlus size={15} />
@@ -256,7 +291,7 @@ export function ManagePage() {
       {tab === 'artists' && (
         <div className="manage-list">
           <div className="manage-row manage-row-artist manage-head">
-            <span>Artist</span>
+            <span>Band</span>
             <span>Based in</span>
             <span>Genres</span>
             <span />
@@ -400,6 +435,9 @@ export function ManagePage() {
           albums={collections}
           onClose={() => setEditor(null)}
           onSubmit={(draft) => saveTrack(draft, editingTrack?.id)}
+          onCreateBand={quickCreateArtist}
+          onCreateGenre={quickCreateGenre}
+          onCreateCollection={quickCreateRelease}
         />
       )}
 
@@ -420,6 +458,7 @@ export function ManagePage() {
           musicians={library.musicians}
           onClose={() => setEditor(null)}
           onSubmit={(draft) => saveArtist(draft, editingArtist?.id)}
+          onCreateGenre={quickCreateGenre}
         />
       )}
 
@@ -509,9 +548,23 @@ interface TrackFormProps {
   albums: Collection[];
   onClose: () => void;
   onSubmit: (draft: TrackDraft) => Promise<void>;
+  onCreateBand: (name: string) => Promise<number>;
+  onCreateGenre: (title: string) => Promise<number>;
+  onCreateCollection: (title: string, collectionType: CollectionType) => Promise<number>;
 }
 
-function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, onSubmit }: TrackFormProps) {
+function TrackForm({
+  initial,
+  currentAlbumId,
+  bands,
+  genres,
+  albums,
+  onClose,
+  onSubmit,
+  onCreateBand,
+  onCreateGenre,
+  onCreateCollection,
+}: TrackFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [duration, setDuration] = useState(initial ? formatDuration(initial.duration) : '');
   const [bandId, setBandId] = useState(String(initial?.bandIds[0] ?? bands[0]?.id ?? ''));
@@ -520,8 +573,54 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [subtitleFile, setSubtitleFile] = useState<File | null>(null);
   const [removeSubtitles, setRemoveSubtitles] = useState(false);
+  const [artistOpen, setArtistOpen] = useState(false);
+  const [artistName, setArtistName] = useState('');
+  const [artistBusy, setArtistBusy] = useState(false);
+  const [artistError, setArtistError] = useState<string | null>(null);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [releaseTitle, setReleaseTitle] = useState('');
+  const [releaseType, setReleaseType] = useState<CollectionType>('ALBUM');
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [releaseError, setReleaseError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const failureText = (cause: unknown, fallback: string) =>
+    cause instanceof Error ? cause.message : fallback;
+
+  const addArtist = async () => {
+    const name = artistName.trim();
+    if (!name || artistBusy) return;
+    setArtistBusy(true);
+    setArtistError(null);
+    try {
+      const id = await onCreateBand(name);
+      setBandId(String(id));
+      setArtistName('');
+      setArtistOpen(false);
+    } catch (cause) {
+      setArtistError(failureText(cause, 'Could not create the band.'));
+    } finally {
+      setArtistBusy(false);
+    }
+  };
+
+  const addRelease = async () => {
+    const nextTitle = releaseTitle.trim();
+    if (!nextTitle || releaseBusy) return;
+    setReleaseBusy(true);
+    setReleaseError(null);
+    try {
+      const id = await onCreateCollection(nextTitle, releaseType);
+      setCollectionId(String(id));
+      setReleaseTitle('');
+      setReleaseOpen(false);
+    } catch (cause) {
+      setReleaseError(failureText(cause, 'Could not create the release.'));
+    } finally {
+      setReleaseBusy(false);
+    }
+  };
 
   const toggleGenre = (genreId: number) =>
     setGenreIds((current) =>
@@ -611,6 +710,7 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="So What"
+              maxLength={255}
               autoFocus
               required
             />
@@ -630,17 +730,68 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
 
         <div className="form-row">
           <div className="field">
-            <label htmlFor="track-artist">Artist</label>
+            <div className="field-head">
+              <label htmlFor="track-artist">Band</label>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setArtistOpen((open) => !open);
+                  setArtistError(null);
+                }}
+              >
+                {artistOpen ? 'Cancel' : '+ New band'}
+              </button>
+            </div>
             <Select
               id="track-artist"
               value={bandId}
               options={bands.map((band) => ({ value: String(band.id), label: band.name }))}
               onChange={setBandId}
-              placeholder="Choose an artist"
+              placeholder={bands.length === 0 ? 'Create a band' : 'Choose a band'}
             />
+            {artistOpen && (
+              <div className="quick-create">
+                <input
+                  className="input"
+                  value={artistName}
+                  onChange={(event) => setArtistName(event.target.value)}
+                  placeholder="New band name"
+                  maxLength={40}
+                  autoFocus
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void addArtist();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  disabled={artistBusy || !artistName.trim()}
+                  onClick={() => void addArtist()}
+                >
+                  {artistBusy ? 'Adding…' : 'Add'}
+                </button>
+              </div>
+            )}
+            {artistError && <span className="form-error">{artistError}</span>}
           </div>
           <div className="field">
-            <label htmlFor="track-album">Release</label>
+            <div className="field-head">
+              <label htmlFor="track-album">Release</label>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setReleaseOpen((open) => !open);
+                  setReleaseError(null);
+                }}
+              >
+                {releaseOpen ? 'Cancel' : '+ New release'}
+              </button>
+            </div>
             <Select
               id="track-album"
               value={collectionId}
@@ -649,30 +800,69 @@ function TrackForm({ initial, currentAlbumId, bands, genres, albums, onClose, on
                 label: `${album.title} · ${releaseTypeLabel[album.collectionType]}`,
               }))}
               onChange={setCollectionId}
-              placeholder={albums.length === 0 ? 'Create a release first' : 'Choose a release'}
+              placeholder={albums.length === 0 ? 'Create a release' : 'Choose a release'}
             />
-            <span className="hint">
-              {albums.length === 0
-                ? 'Every track needs a release. Add one under Releases, then come back.'
-                : 'The release can be an album, single/EP or demo album.'}
-            </span>
+            {releaseOpen && (
+              <div className="quick-create">
+                <input
+                  className="input"
+                  value={releaseTitle}
+                  onChange={(event) => setReleaseTitle(event.target.value)}
+                  placeholder="New release title"
+                  maxLength={40}
+                  autoFocus
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void addRelease();
+                    }
+                  }}
+                />
+                <select
+                  className="select quick-select"
+                  value={releaseType}
+                  onChange={(event) => setReleaseType(event.target.value as CollectionType)}
+                  aria-label="Release type"
+                >
+                  {(Object.keys(releaseTypeLabel) as CollectionType[]).map((type) => (
+                    <option key={type} value={type}>
+                      {releaseTypeLabel[type]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  disabled={releaseBusy || !releaseTitle.trim()}
+                  onClick={() => void addRelease()}
+                >
+                  {releaseBusy ? 'Adding…' : 'Add'}
+                </button>
+              </div>
+            )}
+            {releaseError && <span className="form-error">{releaseError}</span>}
+            {!releaseOpen && (
+              <span className="hint">
+                {albums.length === 0
+                  ? 'Every track needs a release. Create one right here.'
+                  : 'The release can be an album, single/EP or demo album.'}
+              </span>
+            )}
           </div>
         </div>
 
         <div className="field">
           <label>Genres</label>
-          <div className="chips form-chips">
-            {genres.map((genre) => (
-              <button
-                type="button"
-                key={genre.id}
-                className={`chip${genreIds.includes(genre.id) ? ' is-active' : ''}`}
-                onClick={() => toggleGenre(genre.id)}
-              >
-                {genre.title}
-              </button>
-            ))}
-          </div>
+          <MultiPicker
+            items={genres.map((genre) => ({ id: genre.id, label: genre.title }))}
+            selectedIds={genreIds}
+            onToggle={toggleGenre}
+            placeholder="Search genres…"
+            emptyText="No genres yet — type a title to create the first one."
+            onCreate={onCreateGenre}
+            createNoun="genre"
+            createMaxLength={40}
+          />
         </div>
 
         <div className="form-row">
@@ -767,21 +957,13 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
   const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? '');
   const [collectionType, setCollectionType] = useState<CollectionType>(initial?.collectionType ?? 'ALBUM');
   const [trackIds, setTrackIds] = useState<number[]>(initial?.trackIds ?? []);
-  const [artistFilter, setArtistFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const artists = useMemo(() => {
-    const seen = new Set<number>();
-    for (const track of tracks) {
-      for (const bandId of track.bandIds) seen.add(bandId);
-    }
-    return Array.from(seen);
-  }, [tracks]);
-
-  const visibleTracks = tracks.filter(
-    (track) => !artistFilter || track.bandIds.includes(Number(artistFilter)),
-  );
+  const trackItems = tracks.map((track) => {
+    const bandName = bands.find((band) => track.bandIds.includes(band.id))?.name ?? 'No band';
+    return { id: track.id, label: track.title, meta: `${bandName} · ${formatDuration(track.duration)}` };
+  });
 
   const toggleTrack = (trackId: number) =>
     setTrackIds((current) =>
@@ -821,6 +1003,7 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="Kind of Blue"
+              maxLength={40}
               autoFocus
               required
             />
@@ -840,66 +1023,45 @@ function ReleaseForm({ initial, tracks, bands, onClose, onSubmit }: ReleaseFormP
         </div>
 
         <div className="field">
-          <label htmlFor="release-description">Description</label>
-          <textarea
-            id="release-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="What is this record about?"
-            maxLength={300}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="release-image">Cover image URL</label>
-          <input
-            id="release-image"
-            type="url"
-            className="input"
-            value={imageUrl}
-            onChange={(event) => setImageUrl(event.target.value)}
-            placeholder="https://…"
-          />
-          <span className="hint">Paste an external image URL — uploads are not supported by the API yet.</span>
-        </div>
-
-        <div className="field">
-          <label htmlFor="release-artist">Author</label>
-          <Select
-            id="release-artist"
-            value={artistFilter}
-            options={[
-              { value: '', label: 'All artists' },
-              ...artists.map((bandId) => ({
-                value: String(bandId),
-                label: bands.find((band) => band.id === bandId)?.name ?? `Artist #${bandId}`,
-              })),
-            ]}
-            onChange={setArtistFilter}
-          />
-          <span className="hint">
-            Pick the author, then attach their tracks. The release takes its artist from the tracks.
-          </span>
-        </div>
-
-        <div className="field">
           <label>Tracks · {trackIds.length} selected</label>
-          <div className="check-list">
-            {visibleTracks.map((track) => (
-              <label key={track.id} className="check-row">
-                <input
-                  type="checkbox"
-                  checked={trackIds.includes(track.id)}
-                  onChange={() => toggleTrack(track.id)}
-                />
-                <span className="check-title">{track.title}</span>
-                <span className="check-meta">{formatDuration(track.duration)}</span>
-              </label>
-            ))}
-            {visibleTracks.length === 0 && <p className="muted">No tracks for this artist yet.</p>}
-          </div>
+          <MultiPicker
+            items={trackItems}
+            selectedIds={trackIds}
+            onToggle={toggleTrack}
+            placeholder="Search tracks…"
+            emptyText="No tracks yet — upload one first."
+          />
+          <span className="hint">The release takes its band from the attached tracks.</span>
         </div>
+
+        <details className="form-more">
+          <summary>Cover & description (optional)</summary>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="release-description">Description</label>
+              <textarea
+                id="release-description"
+                className="textarea"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="What is this record about?"
+                maxLength={255}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="release-image">Cover image URL</label>
+              <input
+                id="release-image"
+                type="url"
+                className="input"
+                value={imageUrl}
+                onChange={(event) => setImageUrl(event.target.value)}
+                placeholder="https://…"
+                maxLength={255}
+              />
+            </div>
+          </div>
+        </details>
 
         {error && (
           <p className="form-error" role="alert">
@@ -926,9 +1088,10 @@ interface ArtistFormProps {
   musicians: Musician[];
   onClose: () => void;
   onSubmit: (draft: BandDraft) => Promise<void>;
+  onCreateGenre: (title: string) => Promise<number>;
 }
 
-function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFormProps) {
+function ArtistForm({ initial, genres, musicians, onClose, onSubmit, onCreateGenre }: ArtistFormProps) {
   const [name, setName] = useState(initial?.name ?? '');
   const [geo, setGeo] = useState(initial?.geo ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -938,13 +1101,13 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const toggle = (id: number, current: number[], apply: (next: number[]) => void) =>
-    apply(current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const toggleId = (list: number[], id: number) =>
+    list.includes(id) ? list.filter((value) => value !== id) : [...list, id];
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim()) {
-      setError('An artist needs a name.');
+      setError('A band needs a name.');
       return;
     }
     setBusy(true);
@@ -952,15 +1115,15 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
     try {
       await onSubmit({ name, geo, description, imageUrl, genreIds, musicianIds });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save the artist.');
+      setError(cause instanceof Error ? cause.message : 'Could not save the band.');
       setBusy(false);
     }
   };
 
   return (
     <Modal
-      eyebrow={initial ? 'Edit artist' : 'New artist'}
-      title={initial ? `Edit ${initial.name}` : 'Add an artist'}
+      eyebrow={initial ? 'Edit band' : 'New band'}
+      title={initial ? `Edit ${initial.name}` : 'Add a band'}
       onClose={onClose}
     >
       <form className="form-grid" onSubmit={submit}>
@@ -972,7 +1135,8 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
               className="input"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Miles Davis"
+              placeholder="Miles Davis Quintet"
+              maxLength={40}
               autoFocus
               required
             />
@@ -985,68 +1149,64 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
               value={geo}
               onChange={(event) => setGeo(event.target.value)}
               placeholder="New York, US"
+              maxLength={40}
             />
           </div>
         </div>
 
         <div className="field">
-          <label htmlFor="artist-description">Description</label>
-          <textarea
-            id="artist-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="A line about the artist."
-            maxLength={300}
-          />
-        </div>
-
-        <div className="field">
-          <label htmlFor="artist-image">Image URL</label>
-          <input
-            id="artist-image"
-            type="url"
-            className="input"
-            value={imageUrl}
-            onChange={(event) => setImageUrl(event.target.value)}
-            placeholder="https://…"
-          />
-          <span className="hint">Paste an external image URL — uploads are not supported by the API yet.</span>
-        </div>
-
-        <div className="field">
           <label>Genres</label>
-          <div className="chips form-chips">
-            {genres.map((genre) => (
-              <button
-                type="button"
-                key={genre.id}
-                className={`chip${genreIds.includes(genre.id) ? ' is-active' : ''}`}
-                onClick={() => toggle(genre.id, genreIds, setGenreIds)}
-              >
-                {genre.title}
-              </button>
-            ))}
-            {genres.length === 0 && <p className="muted">No genres in the catalogue yet.</p>}
-          </div>
+          <MultiPicker
+            items={genres.map((genre) => ({ id: genre.id, label: genre.title }))}
+            selectedIds={genreIds}
+            onToggle={(id) => setGenreIds((current) => toggleId(current, id))}
+            placeholder="Search genres…"
+            emptyText="No genres yet — type a title to create one."
+            onCreate={onCreateGenre}
+            createNoun="genre"
+            createMaxLength={40}
+          />
         </div>
 
         <div className="field">
           <label>Members</label>
-          <div className="chips form-chips">
-            {musicians.map((musician) => (
-              <button
-                type="button"
-                key={musician.id}
-                className={`chip${musicianIds.includes(musician.id) ? ' is-active' : ''}`}
-                onClick={() => toggle(musician.id, musicianIds, setMusicianIds)}
-              >
-                {musician.name}
-              </button>
-            ))}
-            {musicians.length === 0 && <p className="muted">No musicians in the catalogue yet.</p>}
-          </div>
+          <MultiPicker
+            items={musicians.map((musician) => ({ id: musician.id, label: musician.name }))}
+            selectedIds={musicianIds}
+            onToggle={(id) => setMusicianIds((current) => toggleId(current, id))}
+            placeholder="Search musicians…"
+            emptyText="No musicians yet — add them under Musicians."
+          />
         </div>
+
+        <details className="form-more">
+          <summary>Description & image (optional)</summary>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="artist-description">Description</label>
+              <textarea
+                id="artist-description"
+                className="textarea"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="A line about the band."
+                maxLength={255}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="artist-image">Image URL</label>
+              <input
+                id="artist-image"
+                type="url"
+                className="input"
+                value={imageUrl}
+                onChange={(event) => setImageUrl(event.target.value)}
+                placeholder="https://…"
+                maxLength={255}
+              />
+            </div>
+          </div>
+        </details>
 
         {error && (
           <p className="form-error" role="alert">
@@ -1056,7 +1216,7 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit }: ArtistFor
 
         <div className="form-actions">
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : initial ? 'Save artist' : 'Add artist'}
+            {busy ? 'Saving…' : initial ? 'Save band' : 'Add band'}
           </button>
           <button type="button" className="btn btn-quiet" onClick={onClose}>
             Cancel
@@ -1110,6 +1270,7 @@ function GenreForm({ initial, onClose, onSubmit }: GenreFormProps) {
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Progressive Metal"
+            maxLength={40}
             autoFocus
             required
           />
@@ -1123,7 +1284,7 @@ function GenreForm({ initial, onClose, onSubmit }: GenreFormProps) {
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="A line about the genre."
-            maxLength={300}
+            maxLength={255}
           />
         </div>
 
@@ -1191,6 +1352,7 @@ function MusicianForm({ initial, onClose, onSubmit }: MusicianFormProps) {
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="Mikael Åkerfeldt"
+              maxLength={50}
               autoFocus
               required
             />
@@ -1216,6 +1378,7 @@ function MusicianForm({ initial, onClose, onSubmit }: MusicianFormProps) {
             value={imageUrl}
             onChange={(event) => setImageUrl(event.target.value)}
             placeholder="https://…"
+            maxLength={255}
           />
           <span className="hint">Image uploads are not available yet — paste an external URL.</span>
         </div>

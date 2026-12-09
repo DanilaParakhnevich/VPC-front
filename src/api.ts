@@ -607,7 +607,7 @@ export const api = {
     });
   },
 
-  async saveCollection(token: string, draft: CollectionDraft, id?: number): Promise<void> {
+  async saveCollection(token: string, draft: CollectionDraft, id?: number): Promise<number> {
     const title = draft.title.trim();
     if (!title) throw new Error('A release needs a title.');
     const body = {
@@ -617,14 +617,15 @@ export const api = {
       collectionType: draft.collectionType,
       trackIds: draft.trackIds,
     };
-    if (id) {
-      await request(`/api/collections/${id}`, { method: 'PUT', token, body });
-    } else {
-      await request('/api/collections', { method: 'POST', token, body });
-    }
+    const raw = id
+      ? await request<Raw>(`/api/collections/${id}`, { method: 'PUT', token, body })
+      : await request<Raw>('/api/collections', { method: 'POST', token, body });
+    const savedId = Number(raw.id ?? id);
+    if (!Number.isFinite(savedId)) throw new Error('The server did not return the release id.');
+    return savedId;
   },
 
-  async saveBand(token: string, draft: BandDraft, id?: number): Promise<void> {
+  async saveBand(token: string, draft: BandDraft, id?: number): Promise<number> {
     const name = draft.name.trim();
     if (!name) throw new Error('An artist needs a name.');
     const body = {
@@ -635,22 +636,24 @@ export const api = {
       genreIds: draft.genreIds,
       musicianIds: draft.musicianIds,
     };
-    if (id) {
-      await request(`/api/bands/${id}`, { method: 'PUT', token, body });
-    } else {
-      await request('/api/bands', { method: 'POST', token, body });
-    }
+    const raw = id
+      ? await request<Raw>(`/api/bands/${id}`, { method: 'PUT', token, body })
+      : await request<Raw>('/api/bands', { method: 'POST', token, body });
+    const savedId = Number(raw.id ?? id);
+    if (!Number.isFinite(savedId)) throw new Error('The server did not return the artist id.');
+    return savedId;
   },
 
-  async saveGenre(token: string, draft: GenreDraft, id?: number): Promise<void> {
+  async saveGenre(token: string, draft: GenreDraft, id?: number): Promise<number> {
     const title = draft.title.trim();
     if (!title) throw new Error('A genre needs a title.');
     const body = { title, description: draft.description.trim() };
-    if (id) {
-      await request(`/api/genres/${id}`, { method: 'PUT', token, body });
-    } else {
-      await request('/api/genres', { method: 'POST', token, body });
-    }
+    const raw = id
+      ? await request<Raw>(`/api/genres/${id}`, { method: 'PUT', token, body })
+      : await request<Raw>('/api/genres', { method: 'POST', token, body });
+    const savedId = Number(raw.id ?? id);
+    if (!Number.isFinite(savedId)) throw new Error('The server did not return the genre id.');
+    return savedId;
   },
 
   async saveMusician(token: string, draft: MusicianDraft, id?: number): Promise<void> {

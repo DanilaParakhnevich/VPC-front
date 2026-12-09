@@ -20,6 +20,9 @@ Photos and Video are placeholders for now — music comes first.
 - Artist profiles carry genres and lineup links, managed from the band side.
 - Player: play/pause, seeking, queue, streaming with Range requests; streamed WebVTT subtitles with a CC toggle and a caption overlay.
 - Track upload: audio file plus optional WebVTT subtitles (presign → S3 → attach); every track must name an artist and a release of any type.
+- Artists, genres and releases can be created right inside the track form, then pick up instantly in the selects.
+- Manage keeps the API's vocabulary: a band is the artist on a release, musicians are the people inside it.
+- Genres, musicians and tracks are picked through searchable lists, so long catalogues stay usable.
 - Track editing can replace audio and subtitles, or clear the text entirely, without touching the metadata.
 - External images by URL: artist, musician, release covers and avatars render wherever the API returns one, with a generated fallback.
 - User management with server-side username/email filters; every request has a 20-second timeout so the UI never hangs on a dead gateway.
