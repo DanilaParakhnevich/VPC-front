@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api, ApiError } from './api';
 import { useAuth } from './auth';
 import { useLibrary } from './library';
-import type { Track } from './types';
+import type { RepeatMode, Track } from './types';
 
 interface PlayerValue {
   current: Track | null;
@@ -14,12 +14,16 @@ interface PlayerValue {
   captions: string | null;
   captionsAvailable: boolean;
   captionsEnabled: boolean;
+  repeatMode: RepeatMode;
+  shuffle: boolean;
   play: (trackId: number, queue?: number[]) => void;
   toggle: () => void;
   next: () => void;
   previous: () => void;
   seek: (seconds: number) => void;
   toggleCaptions: () => void;
+  toggleRepeat: () => void;
+  toggleShuffle: () => void;
   close: () => void;
 }
 
@@ -107,6 +111,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [cues, setCues] = useState<Cue[]>([]);
   const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>('OFF');
+  const [shuffle, setShuffle] = useState(false);
 
   const currentId = queue[index] ?? null;
   const current = currentId !== null ? trackById.get(currentId) ?? null : null;
@@ -115,8 +121,89 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const retried = useRef<number | null>(null);
   const activeId = useRef<number | null>(null);
   const libraryRef = useRef(trackById);
+  const restored = useRef(false);
+  const pendingSeek = useRef<number | null>(null);
   activeId.current = currentId;
   libraryRef.current = trackById;
+
+  const repeatRef = useRef(repeatMode);
+  const shuffleRef = useRef(shuffle);
+  const queueRef = useRef(queue);
+  const indexRef = useRef(index);
+  repeatRef.current = repeatMode;
+  shuffleRef.current = shuffle;
+  queueRef.current = queue;
+  indexRef.current = index;
+  const stateRef = useRef({ token, queue, index, repeatMode, shuffle, progress, currentId });
+  stateRef.current = { token, queue, index, repeatMode, shuffle, progress, currentId };
+
+  const pushState = useCallback((beacon = false) => {
+    const state = stateRef.current;
+    if (!state.token || !restored.current) return;
+    const patch = {
+      trackId: state.currentId,
+      positionMs: Math.round(state.progress * 1000),
+      queue: state.queue,
+      queueIndex: state.index,
+      repeatMode: state.repeatMode,
+      shuffle: state.shuffle,
+    };
+    if (beacon) api.savePlaybackStateBeacon(state.token, patch);
+    else void api.savePlaybackState(state.token, patch).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    restored.current = false;
+    pendingSeek.current = null;
+    if (!token) return;
+    let active = true;
+    api
+      .getPlaybackState(token)
+      .then((state) => {
+        if (!active) return;
+        restored.current = true;
+        if (state.trackId === null) return;
+        const base = state.queue.length ? state.queue : [state.trackId];
+        const nextQueue = base.includes(state.trackId) ? base : [state.trackId, ...base];
+        let nextIndex = state.queueIndex;
+        if (nextQueue[nextIndex] !== state.trackId) nextIndex = nextQueue.indexOf(state.trackId);
+        if (nextIndex < 0) nextIndex = 0;
+        pendingSeek.current = state.positionMs / 1000;
+        setRepeatMode(state.repeatMode);
+        setShuffle(state.shuffle);
+        setQueue(nextQueue);
+        setIndex(nextIndex);
+      })
+      .catch(() => {
+        if (active) restored.current = true;
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    const timer = window.setInterval(() => {
+      if (!audio.paused) pushState();
+    }, 7000);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') pushState(true);
+    };
+    const onPageHide = () => pushState(true);
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [token, audio, pushState]);
+
+  useEffect(() => {
+    if (currentId === null) return;
+    pushState();
+  }, [currentId, repeatMode, shuffle, pushState]);
 
   const attemptPlay = useCallback(() => {
     audio.play().catch(() => setPlaying(false));
@@ -158,13 +245,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const next = useCallback(() => {
     setError(null);
+    if (shuffle && queue.length > 1) {
+      let target = index;
+      while (target === index) target = Math.floor(Math.random() * queue.length);
+      wantPlay.current = true;
+      setIndex(target);
+      return;
+    }
     if (index + 1 < queue.length) {
       wantPlay.current = true;
       setIndex(index + 1);
+    } else if (repeatMode === 'ALL' && queue.length > 0) {
+      wantPlay.current = true;
+      setIndex(0);
     } else {
       setPlaying(false);
     }
-  }, [index, queue.length]);
+  }, [index, queue, shuffle, repeatMode]);
 
   const previous = useCallback(() => {
     setError(null);
@@ -201,6 +298,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setLoading(false);
     setPlaying(false);
     setCues([]);
+    const state = stateRef.current;
+    if (state.token && restored.current) {
+      api.savePlaybackStateBeacon(state.token, {
+        trackId: null,
+        positionMs: 0,
+        queue: [],
+        queueIndex: 0,
+      });
+    }
   }, [audio]);
 
   useEffect(() => {
@@ -255,23 +361,58 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onTime = () => setProgress(audio.currentTime);
     const onMeta = () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) setDuration(audio.duration);
+      const total = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : null;
+      if (total !== null) setDuration(total);
+      if (pendingSeek.current !== null) {
+        const target = Math.max(0, total !== null ? Math.min(pendingSeek.current, total) : pendingSeek.current);
+        pendingSeek.current = null;
+        try {
+          audio.currentTime = target;
+        } catch {
+          // some streams reject early seeks; the next seek request can recover
+        }
+        setProgress(target);
+      }
       setLoading(false);
     };
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
+    const onPlay = () => {
+      setPlaying(true);
+      pushState();
+    };
+    const onPause = () => {
+      setPlaying(false);
+      pushState();
+    };
     const onWaiting = () => setLoading(true);
     const onPlaying = () => {
       retried.current = null;
       setLoading(false);
     };
     const onEnded = () => {
-      const position = activeId.current === null ? -1 : queue.indexOf(activeId.current);
-      if (position >= 0 && position + 1 < queue.length) {
+      if (repeatRef.current === 'ONE') {
+        audio.currentTime = 0;
+        setProgress(0);
+        attemptPlay();
+        return;
+      }
+      const activeQueue = queueRef.current;
+      const position = indexRef.current;
+      if (shuffleRef.current && activeQueue.length > 1) {
+        let target = position;
+        while (target === position) target = Math.floor(Math.random() * activeQueue.length);
+        wantPlay.current = true;
+        setIndex(target);
+        return;
+      }
+      if (position + 1 < activeQueue.length) {
         wantPlay.current = true;
         setIndex(position + 1);
+      } else if (repeatRef.current === 'ALL' && activeQueue.length > 0) {
+        wantPlay.current = true;
+        setIndex(0);
       } else {
         setPlaying(false);
+        pushState();
       }
     };
     const onError = () => {
@@ -310,9 +451,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
     };
-  }, [audio, queue]);
+  }, [audio, attemptPlay, pushState]);
 
   const toggleCaptions = useCallback(() => setCaptionsEnabled((enabled) => !enabled), []);
+  const toggleRepeat = useCallback(
+    () => setRepeatMode((mode) => (mode === 'OFF' ? 'ALL' : mode === 'ALL' ? 'ONE' : 'OFF')),
+    [],
+  );
+  const toggleShuffle = useCallback(() => setShuffle((value) => !value), []);
 
   const captionsAvailable = cues.length > 0;
   const captions = captionsEnabled
@@ -332,12 +478,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       captions,
       captionsAvailable,
       captionsEnabled,
+      repeatMode,
+      shuffle,
       play,
       toggle,
       next,
       previous,
       seek,
       toggleCaptions,
+      toggleRepeat,
+      toggleShuffle,
       close,
     }),
     [
@@ -350,12 +500,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       captions,
       captionsAvailable,
       captionsEnabled,
+      repeatMode,
+      shuffle,
       play,
       toggle,
       next,
       previous,
       seek,
       toggleCaptions,
+      toggleRepeat,
+      toggleShuffle,
       close,
     ],
   );

@@ -97,6 +97,7 @@ export function TracksPage() {
           <span>Title</span>
           <span>Album</span>
           <span>Genre</span>
+          <span className="like-head" />
           <span className="right">Time</span>
         </div>
         {filtered.map((track) => (

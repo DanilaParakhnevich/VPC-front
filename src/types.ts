@@ -69,10 +69,24 @@ export interface Playlist {
   id: number;
   ownerId: number;
   title: string;
-  description: string;
+  description: string | null;
+  imageUrl: string | null;
   isDefault: boolean;
+  trackCount: number;
   trackIds: number[];
   createdAt: string;
+  updatedAt?: string;
+}
+
+export type RepeatMode = 'OFF' | 'ONE' | 'ALL';
+
+export interface PlaybackState {
+  trackId: number | null;
+  positionMs: number;
+  queue: number[];
+  queueIndex: number;
+  repeatMode: RepeatMode;
+  shuffle: boolean;
 }
 
 export interface Session {

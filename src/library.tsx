@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { useAuth } from './auth';
-import type { Band, Collection, Genre, LibraryData, Musician, Track } from './types';
+import type { Band, Collection, Genre, LibraryData, Musician, Playlist, Track } from './types';
 
 interface LibraryValue extends LibraryData {
   trackById: Map<number, Track>;
@@ -14,7 +14,11 @@ interface LibraryValue extends LibraryData {
   getMusicians: (ids: number[]) => Musician[];
   albumForTrack: (trackId: number) => Collection | undefined;
   collectionsForBand: (bandId: number) => Collection[];
+  playlists: Playlist[];
+  likedIds: Set<number>;
+  toggleLike: (trackId: number) => Promise<void>;
   reload: () => Promise<void>;
+  reloadPlaylists: () => Promise<void>;
 }
 
 const LibraryContext = createContext<LibraryValue | null>(null);
@@ -22,15 +26,24 @@ const LibraryContext = createContext<LibraryValue | null>(null);
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth();
   const [data, setData] = useState<LibraryData | null>(null);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
+  const [likedIds, setLikedIds] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!token) return;
     setError(null);
     setData(null);
-    api
-      .getLibrary(token)
-      .then(setData)
+    Promise.all([
+      api.getLibrary(token),
+      api.getPlaylists(token).catch(() => [] as Playlist[]),
+      api.getLikes(token).catch(() => null),
+    ])
+      .then(([library, mine, likes]) => {
+        setData(library);
+        setPlaylists(mine);
+        setLikedIds(new Set(likes?.trackIds ?? []));
+      })
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Could not load the library.'));
   }, [token]);
 
@@ -40,6 +53,40 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const next = await api.getLibrary(token);
     setData(next);
   }, [token]);
+
+  const reloadPlaylists = useCallback(async () => {
+    if (!token) return;
+    setPlaylists(await api.getPlaylists(token));
+    try {
+      setLikedIds(new Set((await api.getLikes(token)).trackIds));
+    } catch {
+      // likes stay as they were; the playlists themselves are already fresh
+    }
+  }, [token]);
+
+  const toggleLike = useCallback(
+    async (trackId: number) => {
+      if (!token) return;
+      const wasLiked = likedIds.has(trackId);
+      const optimistic = new Set(likedIds);
+      if (wasLiked) optimistic.delete(trackId);
+      else optimistic.add(trackId);
+      setLikedIds(optimistic);
+      try {
+        const likes = wasLiked ? await api.unlikeTrack(token, trackId) : await api.likeTrack(token, trackId);
+        setLikedIds(new Set(likes.trackIds));
+        setPlaylists((current) =>
+          current.map((playlist) =>
+            playlist.id === likes.id ? { ...playlist, trackCount: likes.trackCount } : playlist,
+          ),
+        );
+      } catch (cause) {
+        setLikedIds(likedIds);
+        throw cause;
+      }
+    },
+    [token, likedIds],
+  );
 
   const value = useMemo<LibraryValue | null>(() => {
     if (!data) return null;
@@ -75,9 +122,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       getMusicians,
       albumForTrack,
       collectionsForBand,
+      playlists,
+      likedIds,
+      toggleLike,
       reload,
+      reloadPlaylists,
     };
-  }, [data, reload]);
+  }, [data, reload, playlists, likedIds, toggleLike, reloadPlaylists]);
 
   if (error) {
     return (

@@ -79,6 +79,7 @@ export function AlbumPage() {
         <div className="track-list-head no-album">
           <span>Title</span>
           <span>Genre</span>
+          <span className="like-head" />
           <span className="right">Time</span>
         </div>
         {trackList.map((track) => (

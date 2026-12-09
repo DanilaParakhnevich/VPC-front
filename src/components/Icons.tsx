@@ -165,3 +165,30 @@ export const IconShield = ({ size = 16, className }: IconProps) => (
     <path d="m9 12 2 2 4-4" />
   </svg>
 );
+
+export const IconHeart = ({ size = 16, className, filled = false }: IconProps & { filled?: boolean }) => (
+  <svg {...common(size)} className={className}>
+    <path
+      d="M12 20.2S4.5 15.6 4.5 10.4A4.4 4.4 0 0 1 12 7.2a4.4 4.4 0 0 1 7.5 3.2c0 5.2-7.5 9.8-7.5 9.8z"
+      fill={filled ? 'currentColor' : 'none'}
+    />
+  </svg>
+);
+
+export const IconShuffle = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M3 7h3.2l9.6 10H21" />
+    <path d="M3 17h3.2L15.8 7H21" />
+    <path d="m18 4 3 3-3 3" />
+    <path d="m18 14 3 3-3 3" />
+  </svg>
+);
+
+export const IconRepeat = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <path d="M17 3.5 20.5 7 17 10.5" />
+    <path d="M3.5 11V9.5a2.5 2.5 0 0 1 2.5-2.5h14.5" />
+    <path d="M7 20.5 3.5 17 7 13.5" />
+    <path d="M20.5 13v1.5a2.5 2.5 0 0 1-2.5 2.5H3.5" />
+  </svg>
+);

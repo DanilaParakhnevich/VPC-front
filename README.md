@@ -18,15 +18,16 @@ Photos and Video are placeholders for now — music comes first.
 - JWT login and registration, profile and account editing.
 - Library: tracks, artists, albums, singles/EPs, demo albums, genres.
 - Artist profiles carry genres and lineup links, managed from the band side.
-- Player: play/pause, seeking, queue, streaming with Range requests; streamed WebVTT subtitles with a CC toggle and a caption overlay.
-- Track upload: audio file plus optional WebVTT subtitles (presign → S3 → attach); every track must name an artist and a release of any type.
+- Player: play/pause, seeking, queue, shuffle, repeat (off / queue / one), streaming with Range requests; streamed WebVTT subtitles with a CC toggle and a caption overlay.
+- Playback state sync via `/api/me/playback-state`: the queue, current track and position are restored on the next visit and pushed every few seconds (plus on pause, track change and tab close).
+- Track upload: audio file plus optional WebVTT subtitles (presign → S3 → attach via `PUT /api/tracks/{id}/media`); every track must name an artist and a release of any type.
 - Artists, genres and releases can be created right inside the track form, then pick up instantly in the selects.
 - Manage keeps the API's vocabulary: a band is the artist on a release, musicians are the people inside it.
 - Genres, musicians and tracks are picked through searchable lists, so long catalogues stay usable.
 - Track editing can replace audio and subtitles, or clear the text entirely, without touching the metadata.
 - External images by URL: artist, musician, release covers and avatars render wherever the API returns one, with a generated fallback.
 - User management with server-side username/email filters; every request has a 20-second timeout so the UI never hangs on a dead gateway.
-- Playlists with an automatic `Favourites` (browser-local for now).
+- Server-backed playlists (`/api/me/playlists`): create, rename, delete, add/remove tracks, with per-playlist track counts in the sidebar. The default `Liked Songs` playlist is created by the gateway and fed by the like button on every track row.
 - Catalogue CRUD for tracks, releases, artists, genres and musicians; deleting a track also clears its S3 media.
 - Roles: `USER` listens and builds playlists; `MODERATOR` curates the whole catalogue; `ADMIN` also manages accounts.
 - Custom selects, mobile layout, keyboard accessibility.
@@ -55,7 +56,8 @@ A gateway must be running at `VITE_API_URL`. Without it the app shows a "Library
 
 ## Honest limitations
 
-- Playlists live in `localStorage` — the API has no playlist endpoints yet.
+- Playback sync is polling-based and "last writer wins"; there is no push channel or active-device concept.
+- Playlists belong to the signed-in account; somebody else's playlist answers `404`.
 - Image uploads are out of scope: avatars and covers are set by URL only.
 - The API has no sorting parameters; lists follow the order the gateway returns.
 - Roles only shape the UI: the gateway does not enforce them, that belongs to the backend.

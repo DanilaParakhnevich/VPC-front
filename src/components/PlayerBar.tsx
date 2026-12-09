@@ -3,7 +3,7 @@ import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
 import { Cover } from './Cover';
-import { IconClose, IconNext, IconPause, IconPlay, IconPrev } from './Icons';
+import { IconClose, IconNext, IconPause, IconPlay, IconPrev, IconRepeat, IconShuffle } from './Icons';
 
 export function PlayerBar() {
   const {
@@ -16,11 +16,15 @@ export function PlayerBar() {
     captions,
     captionsAvailable,
     captionsEnabled,
+    repeatMode,
+    shuffle,
     toggle,
     next,
     previous,
     seek,
     toggleCaptions,
+    toggleRepeat,
+    toggleShuffle,
     close,
   } = usePlayer();
   const { getBands, albumForTrack } = useLibrary();
@@ -59,6 +63,16 @@ export function PlayerBar() {
 
       <div className="player-main">
         <div className="player-controls">
+          <button
+            type="button"
+            className={`player-mode player-shuffle${shuffle ? ' is-active' : ''}`}
+            onClick={toggleShuffle}
+            aria-pressed={shuffle}
+            aria-label={shuffle ? 'Shuffle on' : 'Shuffle off'}
+            title="Shuffle"
+          >
+            <IconShuffle size={15} />
+          </button>
           <button className="icon-btn" onClick={previous} aria-label="Previous track">
             <IconPrev />
           </button>
@@ -72,6 +86,20 @@ export function PlayerBar() {
           </button>
           <button className="icon-btn" onClick={next} aria-label="Next track">
             <IconNext />
+          </button>
+          <button
+            type="button"
+            className={`player-mode player-repeat${repeatMode !== 'OFF' ? ' is-active' : ''}`}
+            onClick={toggleRepeat}
+            aria-label={
+              repeatMode === 'OFF' ? 'Repeat off' : repeatMode === 'ALL' ? 'Repeat queue' : 'Repeat one'
+            }
+            title={
+              repeatMode === 'OFF' ? 'Repeat off' : repeatMode === 'ALL' ? 'Repeat queue' : 'Repeat one'
+            }
+          >
+            <IconRepeat size={15} />
+            {repeatMode === 'ONE' && <span className="player-mode-one">1</span>}
           </button>
           {captionsAvailable && (
             <button

@@ -664,6 +664,51 @@ button {
   background: var(--accent);
 }
 
+.nav-playlists {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 0 12px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.nav-playlist {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+}
+
+.nav-playlist:hover {
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+}
+
+.nav-playlist.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.nav-playlist-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-playlist-count {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 .sidebar-foot {
   margin-top: auto;
   padding: 14px 8px 0;
@@ -1107,7 +1152,7 @@ button {
 .track-list-head,
 .track-row {
   display: grid;
-  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.4fr) minmax(0, 1fr) 64px;
+  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.4fr) minmax(0, 1fr) 30px 64px;
   align-items: center;
   gap: 16px;
   padding: 0 18px;
@@ -1143,7 +1188,7 @@ button {
 
 .track-list-head.no-album,
 .track-row.no-album {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) 64px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) 30px 64px;
 }
 
 .track-main {
@@ -2063,6 +2108,39 @@ button {
   border-color: var(--accent);
 }
 
+.player-mode {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.player-mode:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.player-mode.is-active {
+  color: var(--accent-strong);
+}
+
+.player-mode-one {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .player-main {
   display: flex;
   flex-direction: column;
@@ -2189,7 +2267,7 @@ input[type='range']::-moz-range-thumb {
 
 .track-list-head.has-remove,
 .track-row.has-remove {
-  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.4fr) minmax(0, 1fr) 64px 30px;
+  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.4fr) minmax(0, 1fr) 30px 64px 30px;
 }
 
 .track-remove {
@@ -2209,6 +2287,29 @@ input[type='range']::-moz-range-thumb {
 .track-remove:hover {
   color: var(--danger);
   background: rgba(207, 122, 106, 0.1);
+}
+
+.track-like {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.track-like:hover {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.track-like.is-liked {
+  color: var(--accent-strong);
 }
 
 /* Modal */
@@ -2615,6 +2716,7 @@ input[type='range']::-moz-range-thumb {
 
   .nav-label,
   .nav-note,
+  .nav-playlists,
   .sidebar-foot {
     display: none;
   }
@@ -2719,14 +2821,14 @@ input[type='range']::-moz-range-thumb {
   .track-row,
   .track-list-head.no-album,
   .track-row.no-album {
-    grid-template-columns: minmax(0, 1fr) 52px;
+    grid-template-columns: minmax(0, 1fr) 30px 52px;
     gap: 12px;
     padding: 0 14px;
   }
 
   .track-list-head.has-remove,
   .track-row.has-remove {
-    grid-template-columns: minmax(0, 1fr) 52px 32px;
+    grid-template-columns: minmax(0, 1fr) 30px 52px 32px;
   }
 
   .track-album-cell,
@@ -2734,7 +2836,7 @@ input[type='range']::-moz-range-thumb {
     display: none;
   }
 
-  .track-list-head span:not(:first-child):not(:nth-last-child(1)):not(.right) {
+  .track-list-head span:not(:first-child):not(:nth-last-child(1)):not(.right):not(.like-head) {
     display: none;
   }
 

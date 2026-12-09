@@ -8,7 +8,7 @@ import { formatDate } from '../lib/format';
 import type { Role } from '../types';
 
 const roleScope: Record<Role, string> = {
-  USER: 'Browse everything moderators and admins publish, play any track, and build your own playlists — Favourites is always there.',
+  USER: 'Browse everything moderators and admins publish, play any track, and build your own playlists — Liked Songs is always there.',
   MODERATOR: 'Everything a listener can do, plus edit albums, tracks and artist profiles.',
   ADMIN: 'Full access — catalog editing and management of every account and role.',
 };

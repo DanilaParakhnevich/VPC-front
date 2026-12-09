@@ -4,7 +4,7 @@ import { useLibrary } from '../library';
 import { usePlayer } from '../player';
 import type { Track } from '../types';
 import { Cover } from './Cover';
-import { IconClose, IconPause, IconPlay } from './Icons';
+import { IconClose, IconHeart, IconPause, IconPlay } from './Icons';
 
 interface TrackRowProps {
   track: Track;
@@ -14,8 +14,9 @@ interface TrackRowProps {
 }
 
 export function TrackRow({ track, queue, hideAlbum = false, onRemove }: TrackRowProps) {
-  const { getBands, getGenres, albumForTrack } = useLibrary();
+  const { getBands, getGenres, albumForTrack, likedIds, toggleLike } = useLibrary();
   const { current, playing, play, toggle } = usePlayer();
+  const liked = likedIds.has(track.id);
 
   const bands = getBands(track);
   const genres = getGenres(track.genreIds);
@@ -84,6 +85,17 @@ export function TrackRow({ track, queue, hideAlbum = false, onRemove }: TrackRow
           </Link>
         ))}
       </div>
+
+      <button
+        type="button"
+        className={`track-like${liked ? ' is-liked' : ''}`}
+        onClick={() => void toggleLike(track.id).catch(() => {})}
+        aria-pressed={liked}
+        aria-label={liked ? `Remove ${track.title} from Liked Songs` : `Add ${track.title} to Liked Songs`}
+        title={liked ? 'Liked' : 'Like'}
+      >
+        <IconHeart size={14} filled={liked} />
+      </button>
 
       <span className="track-time">{formatDuration(track.duration)}</span>
 

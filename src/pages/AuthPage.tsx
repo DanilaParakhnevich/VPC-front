@@ -77,7 +77,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             <IconUsers /> Artists and genres, properly linked
           </li>
           <li>
-            <IconLayers /> Playlists of your own, starting with Favourites
+            <IconLayers /> Playlists of your own, starting with Liked Songs
           </li>
           <li>
             <IconDisc /> Roles that keep the collection in good hands

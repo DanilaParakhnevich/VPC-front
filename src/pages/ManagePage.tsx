@@ -91,7 +91,14 @@ export function ManagePage() {
 
   const saveTrack = async (draft: TrackDraft, id?: number) => {
     if (!token) throw new Error('You are not signed in.');
-    await api.saveTrack(token, draft, id);
+    const existing = id !== undefined ? trackById.get(id) : undefined;
+    await api.saveTrack(
+      token,
+      existing
+        ? { ...draft, trackPathId: existing.trackPathId, subtitlePathId: existing.subtitlePathId }
+        : draft,
+      id,
+    );
     await reload();
     setEditor(null);
   };

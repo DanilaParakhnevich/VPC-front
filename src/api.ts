@@ -5,7 +5,9 @@ import type {
   Genre,
   LibraryData,
   Musician,
+  PlaybackState,
   Playlist,
+  RepeatMode,
   Role,
   Session,
   Track,
@@ -14,7 +16,6 @@ import type {
 
 const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://100.99.140.75:8080').replace(/\/$/, '');
 const SESSION_KEY = 'vpc.session';
-const PLAYLISTS_KEY = 'vpc.playlists';
 const REQUEST_TIMEOUT = 20_000;
 export const UNAUTHORIZED_EVENT = 'vpc:unauthorized';
 
@@ -39,7 +40,17 @@ export interface TrackDraft {
   audioFile?: File | null;
   subtitleFile?: File | null;
   removeSubtitles?: boolean;
+  trackPathId?: string | null;
+  subtitlePathId?: string | null;
 }
+
+export interface PlaylistPatch {
+  title?: string;
+  description?: string;
+  imageUrl?: string;
+}
+
+export type PlaybackPatch = Partial<PlaybackState>;
 
 export interface CollectionDraft {
   title: string;
@@ -97,8 +108,8 @@ interface UploadUrls {
   audioKey: string;
   audioUploadUrl: string;
   audioContentType: string;
-  subtitlesKey: string;
-  subtitlesUploadUrl: string;
+  subtitlesKey: string | null;
+  subtitlesUploadUrl: string | null;
   expiresIn: number;
 }
 
@@ -135,10 +146,6 @@ export function readSession(): Session | null {
 
 export function readStoredToken(): string | null {
   return readSession()?.token ?? null;
-}
-
-export function readStoredUser(): User | null {
-  return readSession()?.user ?? null;
 }
 
 export function storeSession(session: Session) {
@@ -340,6 +347,35 @@ function toMusician(raw: Raw): Musician {
   };
 }
 
+function toPlaylist(raw: Raw): Playlist {
+  const tracks = Array.isArray(raw.tracks) ? raw.tracks.map((entry) => toTrack(entry as Raw)) : [];
+  return {
+    id: Number(raw.id),
+    ownerId: Number(raw.ownerId),
+    title: text(raw.title, 'Untitled playlist'),
+    description: optionalText(raw.description),
+    imageUrl: optionalText(raw.imageUrl),
+    isDefault: Boolean(raw.isDefault),
+    trackCount: Number(raw.trackCount) || tracks.length,
+    trackIds: tracks.map((track) => track.id),
+    createdAt: text(raw.createdAt),
+    updatedAt: optionalText(raw.updatedAt) ?? undefined,
+  };
+}
+
+function toPlaybackState(raw: Raw): PlaybackState {
+  const repeat = raw.repeatMode;
+  const repeatMode: RepeatMode = repeat === 'ONE' || repeat === 'ALL' ? repeat : 'OFF';
+  return {
+    trackId: raw.trackId === null || raw.trackId === undefined ? null : Number(raw.trackId),
+    positionMs: Math.max(0, Number(raw.positionMs) || 0),
+    queue: idList(raw.queue),
+    queueIndex: Math.max(0, Number(raw.queueIndex) || 0),
+    repeatMode,
+    shuffle: Boolean(raw.shuffle),
+  };
+}
+
 // ---------- Library ----------
 
 async function fetchAll<T>(
@@ -407,56 +443,6 @@ async function putToStorage(url: string, body: Blob | string, contentType: strin
   }
 }
 
-// ---------- Playlists (local until the API grows them) ----------
-
-function loadPlaylists(): Playlist[] {
-  try {
-    const raw = localStorage.getItem(PLAYLISTS_KEY);
-    return raw ? (JSON.parse(raw) as Playlist[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function savePlaylists(playlists: Playlist[]) {
-  localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(playlists));
-}
-
-function nextId(items: Array<{ id: number }>) {
-  return Math.max(0, ...items.map((item) => item.id)) + 1;
-}
-
-function ownerId(): number {
-  const user = readStoredUser();
-  if (!user) throw new Error('You are not signed in.');
-  return user.id;
-}
-
-function ensureFavourites(userId: number) {
-  const playlists = loadPlaylists();
-  if (playlists.some((playlist) => playlist.ownerId === userId && playlist.isDefault)) return;
-  const favourites: Playlist = {
-    id: nextId(playlists),
-    ownerId: userId,
-    title: 'Favourites',
-    description: 'The music you keep close.',
-    isDefault: true,
-    trackIds: [],
-    createdAt: new Date().toISOString(),
-  };
-  savePlaylists([...playlists, favourites]);
-}
-
-function ownedPlaylist(playlistId: number): Playlist {
-  const userId = ownerId();
-  ensureFavourites(userId);
-  const playlist = loadPlaylists().find(
-    (candidate) => candidate.id === playlistId && candidate.ownerId === userId,
-  );
-  if (!playlist) throw new Error('Playlist not found.');
-  return playlist;
-}
-
 // ---------- API ----------
 
 export const api = {
@@ -470,7 +456,6 @@ export const api = {
       const session: Session = { token: text(raw.accessToken), user: toUser(raw) };
       if (!session.token) throw new Error('Login response did not include a token.');
       storeSession(session);
-      ensureFavourites(session.user.id);
       return session;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 400) {
@@ -490,7 +475,6 @@ export const api = {
       const session: Session = { token: text(raw.accessToken), user: toUser(raw) };
       if (!session.token) throw new Error('Registration did not return a token.');
       storeSession(session);
-      ensureFavourites(session.user.id);
       return session;
     } catch (cause) {
       if (cause instanceof ApiError) {
@@ -549,31 +533,44 @@ export const api = {
     }
 
     if (id) {
-      const update: Record<string, unknown> = { ...body };
-      if (draft.audioFile || subtitleText !== null) {
-        const contentType = draft.audioFile ? audioContentType(draft.audioFile) : 'audio/mpeg';
-        const uploads = await request<UploadUrls>(
-          `/api/tracks/${id}/upload-url?contentType=${encodeURIComponent(contentType)}`,
-          { method: 'POST', token },
-        );
-        if (draft.audioFile) {
-          if (!uploads.audioUploadUrl) {
-            throw new Error('The media service did not return upload URLs. Try again.');
+      const mediaChanged = Boolean(draft.audioFile) || subtitleText !== null || Boolean(draft.removeSubtitles);
+      if (mediaChanged) {
+        let audioKey = draft.trackPathId ?? '';
+        let subtitleKey: string | null = draft.subtitlePathId ?? null;
+
+        if (draft.audioFile || subtitleText !== null) {
+          const contentType = draft.audioFile ? audioContentType(draft.audioFile) : 'audio/mpeg';
+          const uploads = await request<UploadUrls>(
+            `/api/tracks/${id}/upload-url?contentType=${encodeURIComponent(contentType)}&withSubtitles=${subtitleText !== null}`,
+            { method: 'POST', token },
+          );
+          if (draft.audioFile) {
+            if (!uploads.audioUploadUrl) {
+              throw new Error('The media service did not return upload URLs. Try again.');
+            }
+            await putToStorage(uploads.audioUploadUrl, draft.audioFile, uploads.audioContentType);
+            audioKey = uploads.audioKey;
           }
-          await putToStorage(uploads.audioUploadUrl, draft.audioFile, uploads.audioContentType);
-          update.trackPathId = uploads.audioKey;
-          update.duration = draft.duration;
-        }
-        if (subtitleText !== null) {
-          if (!uploads.subtitlesUploadUrl) {
-            throw new Error('The media service did not return upload URLs. Try again.');
+          if (subtitleText !== null) {
+            if (!uploads.subtitlesUploadUrl) {
+              throw new Error('The media service did not return upload URLs. Try again.');
+            }
+            await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
+            subtitleKey = uploads.subtitlesKey;
           }
-          await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
-          update.subtitlePathId = uploads.subtitlesKey;
         }
+        if (draft.removeSubtitles) subtitleKey = null;
+
+        if (!audioKey) {
+          throw new Error('This track has no audio yet; attach an audio file first.');
+        }
+        await request(`/api/tracks/${id}/media`, {
+          method: 'PUT',
+          token,
+          body: { audioKey, subtitleKey, duration: draft.duration },
+        });
       }
-      if (draft.removeSubtitles && subtitleText === null) update.subtitlePathId = '';
-      await request(`/api/tracks/${id}`, { method: 'PUT', token, body: update });
+      await request(`/api/tracks/${id}`, { method: 'PUT', token, body });
       return;
     }
 
@@ -585,25 +582,25 @@ export const api = {
 
     const contentType = audioContentType(draft.audioFile);
     const uploads = await request<UploadUrls>(
-      `/api/tracks/${trackId}/upload-url?contentType=${encodeURIComponent(contentType)}`,
+      `/api/tracks/${trackId}/upload-url?contentType=${encodeURIComponent(contentType)}&withSubtitles=${subtitleText !== null}`,
       { method: 'POST', token },
     );
     if (!uploads.audioUploadUrl) {
       throw new Error('The media service did not return upload URLs. Try again.');
     }
     await putToStorage(uploads.audioUploadUrl, draft.audioFile, uploads.audioContentType);
-    const attach: Record<string, unknown> = {
-      trackPathId: uploads.audioKey,
-      duration: draft.duration,
-    };
-    if (subtitleText !== null && uploads.subtitlesUploadUrl) {
+    let subtitleKey: string | null = null;
+    if (subtitleText !== null) {
+      if (!uploads.subtitlesUploadUrl) {
+        throw new Error('The media service did not return upload URLs. Try again.');
+      }
       await putToStorage(uploads.subtitlesUploadUrl, subtitleText, 'text/vtt');
-      attach.subtitlePathId = uploads.subtitlesKey;
+      subtitleKey = uploads.subtitlesKey;
     }
-    await request(`/api/tracks/${trackId}`, {
+    await request(`/api/tracks/${trackId}/media`, {
       method: 'PUT',
       token,
-      body: attach,
+      body: { audioKey: uploads.audioKey, subtitleKey, duration: draft.duration },
     });
   },
 
@@ -697,70 +694,109 @@ export const api = {
   },
 
   async getPlaylists(token: string): Promise<Playlist[]> {
-    void token;
-    const userId = ownerId();
-    ensureFavourites(userId);
-    return loadPlaylists()
-      .filter((playlist) => playlist.ownerId === userId)
-      .sort((first, second) =>
-        first.isDefault === second.isDefault
-          ? first.createdAt.localeCompare(second.createdAt)
-          : Number(second.isDefault) - Number(first.isDefault),
-      );
+    const playlists = await fetchAll('/api/me/playlists', toPlaylist, token);
+    return playlists.sort((first, second) =>
+      first.isDefault === second.isDefault
+        ? first.createdAt.localeCompare(second.createdAt)
+        : Number(second.isDefault) - Number(first.isDefault),
+    );
+  },
+
+  async getPlaylist(token: string, id: number): Promise<Playlist> {
+    return toPlaylist(await request<Raw>(`/api/me/playlists/${id}`, { token }));
   },
 
   async createPlaylist(token: string, draft: PlaylistDraft): Promise<Playlist> {
-    void token;
-    const userId = ownerId();
     const title = draft.title.trim();
     if (!title) throw new Error('Give the playlist a name.');
-    const playlists = loadPlaylists();
-    const playlist: Playlist = {
-      id: nextId(playlists),
-      ownerId: userId,
-      title,
-      description: draft.description.trim(),
-      isDefault: false,
-      trackIds: [],
-      createdAt: new Date().toISOString(),
-    };
-    savePlaylists([...playlists, playlist]);
-    return playlist;
+    const raw = await request<Raw>('/api/me/playlists', {
+      method: 'POST',
+      token,
+      body: { title, description: draft.description.trim() },
+    });
+    return toPlaylist(raw);
   },
 
-  async updatePlaylist(token: string, id: number, draft: PlaylistDraft): Promise<Playlist> {
-    void token;
-    const playlist = ownedPlaylist(id);
-    if (playlist.isDefault) throw new Error('Favourites keeps its name.');
-    const title = draft.title.trim();
-    if (!title) throw new Error('Give the playlist a name.');
-    playlist.title = title;
-    playlist.description = draft.description.trim();
-    savePlaylists(loadPlaylists().map((candidate) => (candidate.id === id ? playlist : candidate)));
-    return playlist;
+  async updatePlaylist(token: string, id: number, patch: PlaylistPatch): Promise<Playlist> {
+    if (patch.title !== undefined && !patch.title.trim()) throw new Error('Give the playlist a name.');
+    const raw = await request<Raw>(`/api/me/playlists/${id}`, { method: 'PUT', token, body: patch });
+    return toPlaylist(raw);
   },
 
   async deletePlaylist(token: string, id: number): Promise<void> {
-    void token;
-    const playlist = ownedPlaylist(id);
-    if (playlist.isDefault) throw new Error('Favourites cannot be deleted.');
-    savePlaylists(loadPlaylists().filter((candidate) => candidate.id !== id));
+    await request(`/api/me/playlists/${id}`, { method: 'DELETE', token });
   },
 
-  async addTrackToPlaylist(token: string, id: number, trackId: number): Promise<Playlist> {
-    void token;
-    const playlist = ownedPlaylist(id);
-    if (!playlist.trackIds.includes(trackId)) playlist.trackIds.push(trackId);
-    savePlaylists(loadPlaylists().map((candidate) => (candidate.id === id ? playlist : candidate)));
-    return playlist;
+  async addTrackToPlaylist(
+    token: string,
+    id: number,
+    trackId: number,
+    position?: number,
+  ): Promise<Playlist> {
+    const raw = await request<Raw>(`/api/me/playlists/${id}/tracks`, {
+      method: 'POST',
+      token,
+      body: position === undefined ? { trackId } : { trackId, position },
+    });
+    return toPlaylist(raw);
   },
 
   async removeTrackFromPlaylist(token: string, id: number, trackId: number): Promise<Playlist> {
-    void token;
-    const playlist = ownedPlaylist(id);
-    playlist.trackIds = playlist.trackIds.filter((candidate) => candidate !== trackId);
-    savePlaylists(loadPlaylists().map((candidate) => (candidate.id === id ? playlist : candidate)));
-    return playlist;
+    const raw = await request<Raw>(`/api/me/playlists/${id}/tracks/${trackId}`, {
+      method: 'DELETE',
+      token,
+    });
+    return toPlaylist(raw);
+  },
+
+  async moveTrackInPlaylist(
+    token: string,
+    id: number,
+    trackId: number,
+    position: number,
+  ): Promise<Playlist> {
+    const raw = await request<Raw>(`/api/me/playlists/${id}/tracks/${trackId}`, {
+      method: 'PATCH',
+      token,
+      body: { position },
+    });
+    return toPlaylist(raw);
+  },
+
+  async getLikes(token: string): Promise<Playlist> {
+    return toPlaylist(await request<Raw>('/api/me/likes', { token }));
+  },
+
+  async likeTrack(token: string, trackId: number): Promise<Playlist> {
+    return toPlaylist(await request<Raw>(`/api/me/likes/${trackId}`, { method: 'PUT', token }));
+  },
+
+  async unlikeTrack(token: string, trackId: number): Promise<Playlist> {
+    return toPlaylist(await request<Raw>(`/api/me/likes/${trackId}`, { method: 'DELETE', token }));
+  },
+
+  async getPlaybackState(token: string): Promise<PlaybackState> {
+    return toPlaybackState(await request<Raw>('/api/me/playback-state', { token }));
+  },
+
+  async savePlaybackState(token: string, patch: PlaybackPatch): Promise<PlaybackState> {
+    return toPlaybackState(
+      await request<Raw>('/api/me/playback-state', { method: 'PUT', token, body: patch }),
+    );
+  },
+
+  savePlaybackStateBeacon(token: string, patch: PlaybackPatch): void {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    try {
+      void fetch(`${BASE_URL}/api/me/playback-state`, {
+        method: 'PUT',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(patch),
+      });
+    } catch {
+      // the tab is going away; nothing else to do
+    }
   },
 
   async listUsers(

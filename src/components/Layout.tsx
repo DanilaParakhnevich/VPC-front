@@ -40,7 +40,7 @@ const musicNav: NavItem[] = [
   { to: '/albums', label: 'Albums', icon: IconDisc, end: false },
   { to: '/artists', label: 'Artists', icon: IconUsers, end: false },
   { to: '/genres', label: 'Genres', icon: IconTag, end: false },
-  { to: '/playlists', label: 'Playlists', icon: IconLayers, end: false },
+  { to: '/playlists', label: 'Playlists', icon: IconLayers, end: true },
 ];
 
 const roleSummary = {
@@ -51,7 +51,7 @@ const roleSummary = {
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const { tracks, collections, bands } = useLibrary();
+  const { tracks, collections, bands, playlists } = useLibrary();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -130,6 +130,20 @@ export function Layout() {
               <span>{label}</span>
             </NavLink>
           ))}
+          {section === 'music' && playlists.length > 0 && (
+            <div className="nav-playlists">
+              {playlists.map((playlist) => (
+                <NavLink
+                  key={playlist.id}
+                  to={`/playlists/${playlist.id}`}
+                  className={({ isActive }) => `nav-playlist${isActive ? ' is-active' : ''}`}
+                >
+                  <span className="nav-playlist-name">{playlist.title}</span>
+                  <span className="nav-playlist-count">{playlist.trackCount}</span>
+                </NavLink>
+              ))}
+            </div>
+          )}
           {navItems.length === 0 && (
             <p className="nav-note">
               {currentSection.label} gets its own shelf later. Music stays one switch away.
@@ -147,7 +161,7 @@ export function Layout() {
           ) : (
             <p>{currentSection.label} section · reserved for later</p>
           )}
-          <p className="sidebar-note">Demo data · stored in this browser</p>
+          <p className="sidebar-note">Library and playlists · synced with the gateway</p>
         </div>
       </aside>
 

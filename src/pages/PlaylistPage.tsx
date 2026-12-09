@@ -16,37 +16,36 @@ export function PlaylistPage() {
   const { id } = useParams();
   const { token, user } = useAuth();
   const library = useLibrary();
-  const { trackById } = library;
+  const { trackById, reloadPlaylists } = library;
   const { play } = usePlayer();
   const navigate = useNavigate();
 
-  const [playlists, setPlaylists] = useState<Playlist[] | null>(null);
+  const [playlist, setPlaylist] = useState<Playlist | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const playlistId = Number(id);
+
   const refresh = useCallback(async () => {
-    if (!token) return;
+    if (!token || !Number.isFinite(playlistId)) return;
+    setLoading(true);
+    setError(null);
     try {
-      setPlaylists(await api.getPlaylists(token));
+      setPlaylist(await api.getPlaylist(token, playlistId));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load the playlist.');
+    } finally {
+      setLoading(false);
     }
-  }, [token]);
+  }, [token, playlistId]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  const playlist = playlists?.find((candidate) => candidate.id === Number(id));
-
-  const replace = (updated: Playlist) => {
-    setPlaylists((current) =>
-      current?.map((candidate) => (candidate.id === updated.id ? updated : candidate)) ?? [updated],
-    );
-  };
 
   const trackList = useMemo(
     () =>
@@ -68,24 +67,17 @@ export function PlaylistPage() {
     );
   }
 
-  if (playlists === null) {
+  if (loading || !playlist) {
     return <p className="muted">Loading playlist…</p>;
-  }
-
-  if (!playlist) {
-    return (
-      <div className="empty-page">
-        <p className="eyebrow">Not found</p>
-        <h1 className="page-title">This playlist is not on your shelf</h1>
-        <Link className="btn" to="/playlists">
-          Back to playlists
-        </Link>
-      </div>
-    );
   }
 
   const queue = trackList.map((track) => track.id);
   const total = trackList.reduce((sum, track) => sum + track.duration, 0);
+
+  const replace = (updated: Playlist) => {
+    setPlaylist(updated);
+    void reloadPlaylists().catch(() => {});
+  };
 
   const removeTrack = async (trackId: number) => {
     if (!token) return;
@@ -103,7 +95,16 @@ export function PlaylistPage() {
 
   const rename = async (draft: PlaylistDraft) => {
     if (!token) return;
-    replace(await api.updatePlaylist(token, playlist.id, draft));
+    const updated = await api.updatePlaylist(token, playlist.id, {
+      title: draft.title,
+      description: draft.description,
+    });
+    replace({
+      ...playlist,
+      ...updated,
+      trackIds: updated.trackIds.length ? updated.trackIds : playlist.trackIds,
+      trackCount: updated.trackIds.length ? updated.trackCount : playlist.trackCount,
+    });
     setEditing(false);
   };
 
@@ -112,6 +113,7 @@ export function PlaylistPage() {
     setBusy(true);
     try {
       await api.deletePlaylist(token, playlist.id);
+      await reloadPlaylists();
       navigate('/playlists', { replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not delete the playlist.');
@@ -126,10 +128,15 @@ export function PlaylistPage() {
       </Link>
 
       <div className="detail-head">
-        <Cover title={playlist.title} seed={`playlist-${playlist.id}`} size="xl" />
+        <Cover
+          title={playlist.title}
+          seed={`playlist-${playlist.id}`}
+          size="xl"
+          imageUrl={playlist.imageUrl}
+        />
         <div className="detail-info">
           <p className="eyebrow">
-            Playlist{playlist.isDefault ? ' · default' : ''} · {user?.username}
+            Playlist{playlist.isDefault ? ' · liked songs' : ''} · {user?.username}
           </p>
           <h1 className="detail-title">{playlist.title}</h1>
           <p className="detail-desc">{playlist.description || 'A personal sequence.'}</p>
@@ -179,6 +186,7 @@ export function PlaylistPage() {
             <span>Title</span>
             <span>Album</span>
             <span>Genre</span>
+            <span className="like-head" />
             <span className="right">Time</span>
             <span />
           </div>
@@ -207,7 +215,7 @@ export function PlaylistPage() {
           eyebrow="Rename"
           title="Edit playlist"
           submitLabel="Save changes"
-          initial={{ title: playlist.title, description: playlist.description }}
+          initial={{ title: playlist.title, description: playlist.description ?? '' }}
           onClose={() => setEditing(false)}
           onSubmit={rename}
         />
