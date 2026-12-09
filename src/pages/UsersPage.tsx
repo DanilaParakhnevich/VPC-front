@@ -70,7 +70,6 @@ export function UsersPage() {
       <PageHead
         eyebrow="Administration"
         title="Users"
-        description="Every account in the collection, with the role and reach that comes with it."
       >
         <span className="section-meta">
           {users === null || busy ? 'Loading…' : `${users.length} accounts`}

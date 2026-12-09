@@ -23,11 +23,7 @@ export function PlaylistsPage() {
 
   return (
     <>
-      <PageHead
-        eyebrow="Your shelves"
-        title="Playlists"
-        description="Sequences you build yourself, synced with your account. Liked Songs is always first."
-      >
+      <PageHead eyebrow="Your shelves" title="Playlists">
         <button className="btn btn-primary" onClick={() => setCreating(true)}>
           <IconPlus size={15} />
           New playlist
@@ -49,7 +45,7 @@ export function PlaylistsPage() {
               </span>
             </div>
             <p className="album-name">{playlist.title}</p>
-            <p className="album-artist">{playlist.description || 'Personal playlist'}</p>
+            {playlist.description && <p className="album-artist">{playlist.description}</p>}
             <p className="album-meta">{formatTrackCount(playlist.trackCount)}</p>
           </Link>
         ))}

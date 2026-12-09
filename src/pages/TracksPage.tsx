@@ -42,7 +42,6 @@ export function TracksPage() {
       <PageHead
         eyebrow="Music library"
         title="Tracks"
-        description="Everything on the shelf — bands, records and the odd late-night mix."
       >
         <button
           className="btn btn-primary"

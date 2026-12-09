@@ -10,10 +10,12 @@ import {
 import { useAuth } from '../auth';
 import { Cover } from '../components/Cover';
 import { IconPencil, IconPlus, IconTrash } from '../components/Icons';
+import { ImageField } from '../components/ImageField';
 import { Modal } from '../components/Modal';
 import { MultiPicker } from '../components/MultiPicker';
 import { PageHead } from '../components/PageHead';
 import { Select } from '../components/Select';
+import { collectionTypeLabel, collectionTypeShort } from '../lib/collections';
 import { formatDate, formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import type { Band, Collection, CollectionType, Genre, Musician, Track } from '../types';
@@ -46,12 +48,6 @@ const tabToKind: Record<Tab, EntityKind> = {
   artists: 'artist',
   genres: 'genre',
   musicians: 'musician',
-};
-
-const releaseTypeLabel: Record<CollectionType, string> = {
-  ALBUM: 'Album',
-  SINGLE_OR_EP: 'Single / EP',
-  DEMO_ALBUM: 'Demo album',
 };
 
 export function ManagePage() {
@@ -243,7 +239,9 @@ export function ManagePage() {
                   </div>
                 </div>
                 <span className="manage-cell">{getBands(track).map((band) => band.name).join(', ')}</span>
-                <span className="manage-cell">{album?.title ?? '—'}</span>
+                <span className="manage-cell">
+                  {album ? `${album.title} · ${collectionTypeShort[album.collectionType]}` : '—'}
+                </span>
                 <div className="user-actions">
                   <button className="btn manage-edit" onClick={() => open({ kind: 'track', id: track.id })}>
                     <IconPencil size={13} />
@@ -285,7 +283,7 @@ export function ManagePage() {
                   <p className="manage-sub">{describeRelease(collection, trackById, getBands)}</p>
                 </div>
               </div>
-              <span className="manage-cell">{releaseTypeLabel[collection.collectionType]}</span>
+              <span className="manage-cell">{collectionTypeLabel[collection.collectionType]}</span>
               <span className="manage-cell">{collection.trackIds.length}</span>
               <div className="user-actions">
                 <button className="btn manage-edit" onClick={() => open({ kind: 'release', id: collection.id })}>
@@ -776,7 +774,7 @@ function TrackForm({
               value={collectionId}
               options={albums.map((album) => ({
                 value: String(album.id),
-                label: `${album.title} · ${releaseTypeLabel[album.collectionType]}`,
+                label: `${album.title} · ${collectionTypeLabel[album.collectionType]}`,
               }))}
               onChange={setCollectionId}
               placeholder={albums.length === 0 ? 'Create a release' : 'Choose a release'}
@@ -803,9 +801,9 @@ function TrackForm({
                   onChange={(event) => setReleaseType(event.target.value as CollectionType)}
                   aria-label="Release type"
                 >
-                  {(Object.keys(releaseTypeLabel) as CollectionType[]).map((type) => (
+                  {(Object.keys(collectionTypeLabel) as CollectionType[]).map((type) => (
                     <option key={type} value={type}>
-                      {releaseTypeLabel[type]}
+                      {collectionTypeLabel[type]}
                     </option>
                   ))}
                 </select>
@@ -1094,9 +1092,9 @@ function ReleaseForm({
             <Select
               id="release-type"
               value={collectionType}
-              options={(Object.keys(releaseTypeLabel) as CollectionType[]).map((type) => ({
+              options={(Object.keys(collectionTypeLabel) as CollectionType[]).map((type) => ({
                 value: type,
-                label: releaseTypeLabel[type],
+                label: collectionTypeLabel[type],
               }))}
               onChange={(next) => setCollectionType(next as CollectionType)}
             />
@@ -1221,16 +1219,8 @@ function ReleaseForm({
               />
             </div>
             <div className="field">
-              <label htmlFor="release-image">Cover image URL</label>
-              <input
-                id="release-image"
-                type="url"
-                className="input"
-                value={imageUrl}
-                onChange={(event) => setImageUrl(event.target.value)}
-                placeholder="https://…"
-                maxLength={255}
-              />
+              <label>Cover image</label>
+              <ImageField value={imageUrl} onChange={setImageUrl} title={title} />
             </div>
           </div>
         </details>
@@ -1366,16 +1356,8 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit, onCreateGen
               />
             </div>
             <div className="field">
-              <label htmlFor="artist-image">Image URL</label>
-              <input
-                id="artist-image"
-                type="url"
-                className="input"
-                value={imageUrl}
-                onChange={(event) => setImageUrl(event.target.value)}
-                placeholder="https://…"
-                maxLength={255}
-              />
+              <label>Image</label>
+              <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" />
             </div>
           </div>
         </details>
@@ -1542,17 +1524,8 @@ function MusicianForm({ initial, onClose, onSubmit }: MusicianFormProps) {
         </div>
 
         <div className="field">
-          <label htmlFor="musician-image">Image URL</label>
-          <input
-            id="musician-image"
-            type="url"
-            className="input"
-            value={imageUrl}
-            onChange={(event) => setImageUrl(event.target.value)}
-            placeholder="https://…"
-            maxLength={255}
-          />
-          <span className="hint">Image uploads are not available yet — paste an external URL.</span>
+          <label>Image</label>
+          <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" />
         </div>
 
         {error && (

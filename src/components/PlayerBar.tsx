@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import { collectionTypeLabel } from '../lib/collections';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
@@ -44,6 +45,25 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
     close,
   } = usePlayer();
   const { getBands, albumForTrack } = useLibrary();
+  const volumeControlRef = useRef<HTMLDivElement>(null);
+  const volumeRef = useRef(volume);
+
+  useEffect(() => {
+    volumeRef.current = volume;
+  }, [volume]);
+
+  useEffect(() => {
+    const element = volumeControlRef.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const scale = event.deltaMode === 1 ? 0.02 : 0.001;
+      const step = Math.max(-0.1, Math.min(0.1, -event.deltaY * scale));
+      setVolume(Math.round((volumeRef.current + step) * 100) / 100);
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
+  }, [setVolume, current]);
 
   if (!current) return null;
 
@@ -68,7 +88,7 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
           <div className="player-title">{current.title}</div>
           <div className="player-sub">
             {artist}
-            {album ? ` · ${album.title}` : ''}
+            {album ? ` · ${album.title} · ${collectionTypeLabel[album.collectionType]}` : ''}
           </div>
         </div>
       </div>
@@ -146,7 +166,7 @@ export function PlayerBar({ subtitlesOpen, onToggleSubtitles }: PlayerBarProps) 
       </div>
 
       <div className="player-side">
-        <div className="player-volume">
+        <div className="player-volume" ref={volumeControlRef} title="Scroll to adjust volume">
           <button
             type="button"
             className={`player-mode${silent ? ' is-active' : ''}`}

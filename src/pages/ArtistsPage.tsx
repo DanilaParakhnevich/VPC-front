@@ -11,7 +11,6 @@ export function ArtistsPage() {
       <PageHead
         eyebrow="Catalogue"
         title="Artists"
-        description="The bands, ensembles and solo players behind the records."
       />
 
       <div className="grid artists-grid">
@@ -34,7 +33,7 @@ export function ArtistsPage() {
               </Link>
               <div className="pill-row">
                 {genres.map((genre) => (
-                  <Link key={genre.id} to={`/?genre=${genre.id}`} className="pill pill-link">
+                  <Link key={genre.id} to={`/tracks?genre=${genre.id}`} className="pill pill-link">
                     {genre.title}
                   </Link>
                 ))}

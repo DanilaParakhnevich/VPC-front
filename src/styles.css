@@ -549,25 +549,22 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-top: 4px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  margin-top: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: transparent;
-  color: var(--faint);
+  color: var(--muted);
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
 }
 
-.sidebar-collapse svg {
-  transform: rotate(180deg);
-}
-
 .sidebar-collapse:hover {
   border-color: var(--line-strong);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
 }
 
 .sidebar-reopen {
@@ -596,9 +593,6 @@ button {
 }
 
 .sidebar {
-  position: sticky;
-  top: 0;
-  display: flex;
   position: sticky;
   top: 0;
   display: flex;
@@ -661,16 +655,37 @@ button {
 }
 
 .sidebar-account {
+  order: 3;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 8px 14px;
-  border-bottom: 1px solid var(--line);
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .sidebar-account .account-trigger {
   width: 100%;
-  padding: 4px 6px 4px 4px;
+  padding: 8px;
+  border-radius: 10px;
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.sidebar-account .account-trigger:hover {
+  background: var(--surface-2);
+}
+
+.sidebar-account .account-caret {
+  margin-left: auto;
+}
+
+.sidebar-account .account-dropdown {
+  top: auto;
+  bottom: calc(100% + 10px);
+  left: 0;
+  right: 0;
+  min-width: 0;
 }
 
 .sidebar-account .user-chip-text {
@@ -685,39 +700,30 @@ button {
   white-space: nowrap;
 }
 
-.sidebar-account .account-trigger .badge-role {
-  display: none;
-}
-
 .sidebar-account .section-switch {
   width: 100%;
   justify-content: flex-start;
 }
 
 .nav {
+  order: 2;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-height: 0;
   overflow-y: auto;
 }
 
-.nav-label {
-  margin: 18px 8px 6px;
+.nav-count {
+  margin-left: auto;
   color: var(--faint);
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
 }
 
-.nav-note {
-  margin: 10px 8px 0;
-  padding: 12px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 10px;
-  color: var(--faint);
-  font-size: 11.5px;
-  line-height: 1.5;
+.nav-item.is-active .nav-count {
+  color: var(--accent-strong);
 }
 
 .nav-item {
@@ -815,22 +821,6 @@ button {
   color: var(--faint);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-}
-
-.sidebar-foot {
-  margin-top: auto;
-  padding: 14px 8px 0;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11.5px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.sidebar-note {
-  color: #5f646b;
-  font-size: 10.5px;
 }
 
 .main {
@@ -994,7 +984,7 @@ button {
 }
 
 @media (min-width: 1281px) {
-  .shell.panel-open .content {
+  .shell:has(.subtitles-panel) .content {
     padding-right: 400px;
   }
 }
@@ -1364,6 +1354,14 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.track-album-kind {
+  margin-left: 6px;
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .track-genres {
@@ -2116,7 +2114,7 @@ button {
   bottom: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr);
   align-items: center;
   gap: 24px;
   padding: 12px 24px;
@@ -2516,13 +2514,6 @@ input[type='range']::-moz-range-thumb {
   font-variant-numeric: tabular-nums;
 }
 
-.subtitles-hint {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
-
 /* ---------- Playlists, management & modals ---------- */
 
 .btn-quiet {
@@ -2836,6 +2827,30 @@ input[type='range']::-moz-range-thumb {
   font-size: 11.5px;
 }
 
+.image-field {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.image-field-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.image-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.image-field .hint,
+.image-field .form-error {
+  margin: 0;
+}
+
 .check-list {
   max-height: 220px;
   margin-top: 8px;
@@ -3006,12 +3021,22 @@ input[type='range']::-moz-range-thumb {
   }
 
   .sidebar-account {
+    order: 0;
     flex-direction: row;
     align-items: center;
     gap: 6px;
+    margin-top: 0;
     margin-left: auto;
     padding: 0;
-    border-bottom: 0;
+    border-top: 0;
+  }
+
+  .sidebar-account .account-dropdown {
+    top: calc(100% + 8px);
+    bottom: auto;
+    left: auto;
+    right: 0;
+    min-width: 232px;
   }
 
   .sidebar-account .account-trigger {
@@ -3028,6 +3053,7 @@ input[type='range']::-moz-range-thumb {
   }
 
   .nav {
+    order: 0;
     flex-direction: row;
     flex-wrap: nowrap;
     gap: 4px;
@@ -3043,8 +3069,7 @@ input[type='range']::-moz-range-thumb {
 
   .nav-label,
   .nav-note,
-  .nav-playlists,
-  .sidebar-foot {
+  .nav-playlists {
     display: none;
   }
 
@@ -3231,10 +3256,6 @@ input[type='range']::-moz-range-thumb {
   }
 
   .player-volume {
-    display: none;
-  }
-
-  .subtitles-hint {
     display: none;
   }
 

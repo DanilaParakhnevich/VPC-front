@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { collectionTypeLabel } from '../lib/collections';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
@@ -31,10 +32,6 @@ export function SubtitlesPanel({ open, onClose }: SubtitlesPanelProps) {
   }, [open]);
 
   useEffect(() => {
-    if (open && !current) onClose();
-  }, [open, current, onClose]);
-
-  useEffect(() => {
     if (!open) return;
     const container = listRef.current;
     const active = container?.querySelector<HTMLElement>('.subtitle-line.is-active');
@@ -58,7 +55,7 @@ export function SubtitlesPanel({ open, onClose }: SubtitlesPanelProps) {
           <p className="subtitles-track-title">{current.title}</p>
           <p className="subtitles-track-sub">
             {artist}
-            {album ? ` · ${album.title}` : ''}
+            {album ? ` · ${album.title} · ${collectionTypeLabel[album.collectionType]}` : ''}
           </p>
         </div>
         <div className="subtitles-actions">
@@ -114,7 +111,6 @@ export function SubtitlesPanel({ open, onClose }: SubtitlesPanelProps) {
         <span className="subtitles-time">
           {formatDuration(progress)} / {formatDuration(current.duration || 0)}
         </span>
-        <span className="subtitles-hint">Click a line to jump</span>
       </footer>
     </aside>
   );

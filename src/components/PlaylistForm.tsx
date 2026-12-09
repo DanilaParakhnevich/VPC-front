@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { PlaylistDraft } from '../api';
+import { ImageField } from './ImageField';
 import { Modal } from './Modal';
 
 interface PlaylistFormProps {
@@ -14,6 +15,7 @@ interface PlaylistFormProps {
 export function PlaylistForm({ title, eyebrow, submitLabel, initial, onClose, onSubmit }: PlaylistFormProps) {
   const [name, setName] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -22,7 +24,7 @@ export function PlaylistForm({ title, eyebrow, submitLabel, initial, onClose, on
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ title: name, description });
+      await onSubmit({ title: name, description, imageUrl });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the playlist.');
       setBusy(false);
@@ -44,6 +46,11 @@ export function PlaylistForm({ title, eyebrow, submitLabel, initial, onClose, on
             autoFocus
             required
           />
+        </div>
+
+        <div className="field">
+          <label>Cover</label>
+          <ImageField value={imageUrl} onChange={setImageUrl} title={name} />
         </div>
 
         <div className="field">

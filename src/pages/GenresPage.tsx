@@ -11,7 +11,6 @@ export function GenresPage() {
       <PageHead
         eyebrow="Browse"
         title="Genres"
-        description="Every shade on the shelf. Pick one to filter the track list."
       />
 
       <div className="grid genres-grid">
@@ -20,7 +19,7 @@ export function GenresPage() {
           const trackCount = tracks.filter((track) => track.genreIds.includes(genre.id)).length;
 
           return (
-            <Link key={genre.id} to={`/?genre=${genre.id}`} className="genre-card">
+            <Link key={genre.id} to={`/tracks?genre=${genre.id}`} className="genre-card">
               <div className="genre-top">
                 <span className="genre-title">{genre.title}</span>
                 <IconChevron size={14} />

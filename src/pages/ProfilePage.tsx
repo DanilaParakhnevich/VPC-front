@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { Cover } from '../components/Cover';
 import { IconCheck, IconLogout } from '../components/Icons';
+import { ImageField } from '../components/ImageField';
 import { PageHead } from '../components/PageHead';
 import { formatDate } from '../lib/format';
 import type { Role } from '../types';
@@ -79,7 +80,7 @@ export function ProfilePage() {
 
   return (
     <>
-      <PageHead eyebrow="Account" title="Profile" description="Your identity in the collection.">
+      <PageHead eyebrow="Account" title="Profile">
         <button className="btn" onClick={signOut}>
           <IconLogout size={15} />
           Sign out
@@ -164,16 +165,13 @@ export function ProfilePage() {
             </div>
 
             <div className="field">
-              <label htmlFor="profile-avatar">Avatar URL</label>
-              <input
-                id="profile-avatar"
-                className="input"
+              <label>Avatar</label>
+              <ImageField
                 value={avatarUrl}
-                onChange={(event) => setAvatarUrl(event.target.value)}
-                placeholder="https://…"
-                autoComplete="photo"
+                onChange={setAvatarUrl}
+                title={user.username}
+                shape="round"
               />
-              <span className="hint">Leave empty to remove the linked avatar.</span>
             </div>
 
             <div className="field">
@@ -206,8 +204,6 @@ export function ProfilePage() {
                 </span>
               )}
             </div>
-
-            <p className="hint">Changes are stored by the VPC gateway and apply to this account.</p>
           </form>
         </section>
       </div>

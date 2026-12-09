@@ -83,6 +83,7 @@ export interface MusicianDraft {
 export interface PlaylistDraft {
   title: string;
   description: string;
+  imageUrl?: string;
 }
 
 export interface UserDraft {
@@ -437,6 +438,24 @@ function mediaContentType(file: File): string {
   }
 }
 
+function photoContentType(file: File): string {
+  const supported = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  if (file.type === 'image/jpg') return 'image/jpeg';
+  if (supported.has(file.type)) return file.type;
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  switch (extension) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'png':
+      return 'image/png';
+    case 'webp':
+      return 'image/webp';
+    default:
+      throw new Error('Images must be JPEG, PNG or WebP.');
+  }
+}
+
 function putToStorage(
   url: string,
   body: Blob | string,
@@ -729,6 +748,27 @@ export const api = {
     return request<StreamUrls>(`/api/tracks/${trackId}/stream-url`, { token });
   },
 
+  async uploadPhoto(
+    token: string,
+    file: File,
+    onProgress?: (fraction: number) => void,
+  ): Promise<string> {
+    const contentType = photoContentType(file);
+    const grant = await request<{
+      uploadUrl: string;
+      publicUrl: string;
+      contentType?: string;
+    }>(`/api/media/photos/upload-url?contentType=${encodeURIComponent(contentType)}`, {
+      method: 'POST',
+      token,
+    });
+    if (!grant.uploadUrl || !grant.publicUrl) {
+      throw new Error('The media service did not return an upload URL. Try again.');
+    }
+    await putToStorage(grant.uploadUrl, file, grant.contentType || contentType, onProgress);
+    return grant.publicUrl;
+  },
+
   async getPlaylists(token: string): Promise<Playlist[]> {
     const playlists = await fetchAll('/api/me/playlists', toPlaylist, token);
     return playlists.sort((first, second) =>
@@ -745,10 +785,11 @@ export const api = {
   async createPlaylist(token: string, draft: PlaylistDraft): Promise<Playlist> {
     const title = draft.title.trim();
     if (!title) throw new Error('Give the playlist a name.');
+    const imageUrl = draft.imageUrl?.trim();
     const raw = await request<Raw>('/api/me/playlists', {
       method: 'POST',
       token,
-      body: { title, description: draft.description.trim() },
+      body: { title, description: draft.description.trim(), ...(imageUrl ? { imageUrl } : {}) },
     });
     return toPlaylist(raw);
   },

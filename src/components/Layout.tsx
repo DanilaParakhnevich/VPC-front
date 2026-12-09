@@ -14,6 +14,7 @@ import {
   IconMusic,
   IconPhoto,
   IconShield,
+  IconSidebar,
   IconTag,
   IconUser,
   IconUsers,
@@ -27,17 +28,18 @@ interface NavItem {
   label: string;
   icon: typeof IconMusic;
   end: boolean;
+  count?: number;
 }
 
 const sections: Array<{ value: Section; label: string; to: string; icon: typeof IconMusic }> = [
-  { value: 'music', label: 'Music', to: '/', icon: IconMusic },
+  { value: 'music', label: 'Music', to: '/playlists', icon: IconMusic },
   { value: 'photos', label: 'Photos', to: '/photos', icon: IconPhoto },
   { value: 'videos', label: 'Video', to: '/videos', icon: IconVideo },
   { value: 'moderating', label: 'Moderating', to: '/manage', icon: IconShield },
 ];
 
 const musicNav: NavItem[] = [
-  { to: '/', label: 'Tracks', icon: IconMusic, end: true },
+  { to: '/tracks', label: 'Tracks', icon: IconMusic, end: true },
   { to: '/albums', label: 'Albums', icon: IconDisc, end: false },
   { to: '/artists', label: 'Artists', icon: IconUsers, end: false },
   { to: '/genres', label: 'Genres', icon: IconTag, end: false },
@@ -52,11 +54,11 @@ const roleSummary = {
 
 export function Layout() {
   const { user, logout } = useAuth();
-  const { tracks, collections, bands, playlists } = useLibrary();
+  const { tracks, collections, bands, genres, playlists } = useLibrary();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [subtitlesOpen, setSubtitlesOpen] = useState(false);
+  const [subtitlesOpen, setSubtitlesOpen] = useState(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('vpc-sidebar') === 'collapsed';
@@ -82,7 +84,16 @@ export function Layout() {
   );
   const navItems: NavItem[] =
     section === 'music'
-      ? musicNav
+      ? musicNav.map((item) => ({
+          ...item,
+          count: {
+            '/tracks': tracks.length,
+            '/albums': collections.length,
+            '/artists': bands.length,
+            '/genres': genres.length,
+            '/playlists': playlists.length,
+          }[item.to],
+        }))
       : section === 'moderating'
         ? [
             { to: '/manage', label: 'Catalog', icon: IconShield, end: false },
@@ -103,6 +114,14 @@ export function Layout() {
       // storage may be unavailable; the toggle still works for this session
     }
   }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('vpc-section', section);
+    } catch {
+      // storage may be unavailable; navigation still works
+    }
+  }, [section]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -130,9 +149,7 @@ export function Layout() {
 
   return (
     <div
-      className={`shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}${
-        subtitlesOpen ? ' panel-open' : ''
-      }`}
+      className={`shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}
     >
       <aside className="sidebar">
         <div className="sidebar-head">
@@ -150,7 +167,7 @@ export function Layout() {
             aria-label="Collapse sidebar"
             title="Collapse sidebar"
           >
-            <IconChevron size={14} />
+            <IconSidebar size={16} />
           </button>
         </div>
 
@@ -174,7 +191,6 @@ export function Layout() {
                 <span className="user-name">{user?.username}</span>
                 <span className="user-email">{user?.email}</span>
               </span>
-              {user && <span className={`badge-role role-${user.role.toLowerCase()}`}>{user.role}</span>}
               <IconChevron size={12} className={`account-caret${menuOpen ? ' is-open' : ''}`} />
             </button>
 
@@ -211,11 +227,11 @@ export function Layout() {
         </div>
 
         <nav className="nav" aria-label={`${currentSection.label} navigation`}>
-          <p className="nav-label">{currentSection.label}</p>
-          {navItems.map(({ to, label, icon: Icon, end }) => (
+          {navItems.map(({ to, label, icon: Icon, end, count }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}>
               <Icon />
               <span>{label}</span>
+              {count !== undefined && <span className="nav-count">{count}</span>}
             </NavLink>
           ))}
           {section === 'music' && playlists.length > 0 && (
@@ -232,25 +248,7 @@ export function Layout() {
               ))}
             </div>
           )}
-          {navItems.length === 0 && (
-            <p className="nav-note">
-              {currentSection.label} gets its own shelf later. Music stays one switch away.
-            </p>
-          )}
         </nav>
-
-        <div className="sidebar-foot">
-          {section === 'music' ? (
-            <p>
-              {tracks.length} tracks · {collections.length} releases · {bands.length} artists
-            </p>
-          ) : section === 'moderating' ? (
-            <p>Catalog tools · {user?.role.toLowerCase()} access</p>
-          ) : (
-            <p>{currentSection.label} section · reserved for later</p>
-          )}
-          <p className="sidebar-note">Library and playlists · synced with the gateway</p>
-        </div>
       </aside>
 
       {sidebarCollapsed && (

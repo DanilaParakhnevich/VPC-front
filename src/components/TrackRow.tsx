@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { collectionTypeShort } from '../lib/collections';
 import { formatDuration } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
@@ -74,13 +75,20 @@ export function TrackRow({ track, queue, hideAlbum = false, onRemove }: TrackRow
 
       {!hideAlbum && (
         <div className="track-album-cell">
-          {album ? <Link to={`/albums/${album.id}`}>{album.title}</Link> : <span className="muted">—</span>}
+          {album ? (
+            <>
+              <Link to={`/albums/${album.id}`}>{album.title}</Link>
+              <span className="track-album-kind">{collectionTypeShort[album.collectionType]}</span>
+            </>
+          ) : (
+            <span className="muted">—</span>
+          )}
         </div>
       )}
 
       <div className="track-genres">
         {genres.map((genre) => (
-          <Link key={genre.id} to={`/?genre=${genre.id}`} className="pill pill-link">
+          <Link key={genre.id} to={`/tracks?genre=${genre.id}`} className="pill pill-link">
             {genre.title}
           </Link>
         ))}

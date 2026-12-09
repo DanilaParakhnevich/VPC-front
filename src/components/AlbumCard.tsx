@@ -1,14 +1,9 @@
 import { Link } from 'react-router-dom';
+import { collectionTypeLabel } from '../lib/collections';
 import { formatLongDuration, formatTrackCount } from '../lib/format';
 import { useLibrary } from '../library';
-import type { Collection, CollectionType } from '../types';
+import type { Collection } from '../types';
 import { Cover } from './Cover';
-
-export const collectionTypeLabel: Record<CollectionType, string> = {
-  ALBUM: 'Album',
-  SINGLE_OR_EP: 'Single / EP',
-  DEMO_ALBUM: 'Demo album',
-};
 
 export function AlbumCard({ collection }: { collection: Collection }) {
   const { trackById, getBands } = useLibrary();
@@ -34,7 +29,8 @@ export function AlbumCard({ collection }: { collection: Collection }) {
       <p className="album-name">{collection.title}</p>
       <p className="album-artist">{artists}</p>
       <p className="album-meta">
-        {formatTrackCount(collection.trackIds.length)} · {formatLongDuration(total)}
+        {collectionTypeLabel[collection.collectionType]} · {formatTrackCount(collection.trackIds.length)} ·{' '}
+        {formatLongDuration(total)}
       </p>
     </Link>
   );

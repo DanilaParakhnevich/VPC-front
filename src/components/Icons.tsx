@@ -131,6 +131,13 @@ export const IconChevron = ({ size = 16, className }: IconProps) => (
   </svg>
 );
 
+export const IconSidebar = ({ size = 16, className }: IconProps) => (
+  <svg {...common(size)} className={className}>
+    <rect x="3" y="4" width="18" height="16" rx="2.5" />
+    <path d="M9.5 4v16" />
+  </svg>
+);
+
 export const IconCheck = ({ size = 16, className }: IconProps) => (
   <svg {...common(size)} className={className}>
     <path d="m5 12.5 4.5 4.5L19 7" />

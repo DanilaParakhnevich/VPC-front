@@ -8,6 +8,7 @@ import { IconPencil, IconPlay, IconPlus, IconSearch, IconTrash } from '../compon
 import { Modal } from '../components/Modal';
 import { PlaylistForm } from '../components/PlaylistForm';
 import { TrackRow } from '../components/TrackRow';
+import { collectionTypeLabel } from '../lib/collections';
 import { formatLongDuration, formatTrackCount } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
@@ -99,6 +100,7 @@ export function PlaylistPage() {
     const updated = await api.updatePlaylist(token, playlist.id, {
       title: draft.title,
       description: draft.description,
+      imageUrl: draft.imageUrl ?? '',
     });
     replace({
       ...playlist,
@@ -138,7 +140,7 @@ export function PlaylistPage() {
             Playlist{playlist.isDefault ? ' · liked songs' : ''} · {user?.username}
           </p>
           <h1 className="detail-title">{playlist.title}</h1>
-          <p className="detail-desc">{playlist.description || 'A personal sequence.'}</p>
+          {playlist.description && <p className="detail-desc">{playlist.description}</p>}
           <p className="detail-meta">
             {formatTrackCount(trackList.length)} · {formatLongDuration(total)}
           </p>
@@ -214,7 +216,7 @@ export function PlaylistPage() {
           eyebrow="Rename"
           title="Edit playlist"
           submitLabel="Save changes"
-          initial={{ title: playlist.title, description: playlist.description ?? '' }}
+          initial={{ title: playlist.title, description: playlist.description ?? '', imageUrl: playlist.imageUrl ?? '' }}
           onClose={() => setEditing(false)}
           onSubmit={rename}
         />
@@ -313,7 +315,7 @@ function AddTracksModal({ playlist, library, onAdd, onClose }: AddTracksModalPro
                   {getBands(track)
                     .map((band) => band.name)
                     .join(', ')}
-                  {album ? ` · ${album.title}` : ''}
+                  {album ? ` · ${album.title} · ${collectionTypeLabel[album.collectionType]}` : ''}
                 </p>
               </div>
               <button

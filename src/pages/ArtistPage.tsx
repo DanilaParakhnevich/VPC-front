@@ -50,7 +50,7 @@ export function ArtistPage() {
           <h1 className="detail-title">{band.name}</h1>
           <div className="pill-row artist-genres">
             {genres.map((genre) => (
-              <Link key={genre.id} to={`/?genre=${genre.id}`} className="pill pill-link">
+              <Link key={genre.id} to={`/tracks?genre=${genre.id}`} className="pill pill-link">
                 {genre.title}
               </Link>
             ))}

@@ -1,9 +1,9 @@
 import { Link, useParams } from 'react-router-dom';
 import { BackLink } from '../components/BackLink';
-import { collectionTypeLabel } from '../components/AlbumCard';
 import { Cover } from '../components/Cover';
 import { IconPlay } from '../components/Icons';
 import { TrackRow } from '../components/TrackRow';
+import { collectionTypeLabel } from '../lib/collections';
 import { formatLongDuration, formatTrackCount } from '../lib/format';
 import { useLibrary } from '../library';
 import { usePlayer } from '../player';
@@ -49,9 +49,7 @@ export function AlbumPage() {
           imageUrl={collection.imageUrl}
         />
         <div className="detail-info">
-          <p className="eyebrow">
-            {collectionTypeLabel[collection.collectionType]} · from the shelf
-          </p>
+          <p className="eyebrow">{collectionTypeLabel[collection.collectionType]}</p>
           <h1 className="detail-title">{collection.title}</h1>
           <p className="detail-artists">
             {artists.map((band, position) => (

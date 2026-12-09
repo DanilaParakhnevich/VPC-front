@@ -13,7 +13,6 @@ export function AlbumsPage() {
       <PageHead
         eyebrow="Music library"
         title="Albums"
-        description="Records kept whole, from full albums to singles and demos."
       />
 
       <section>
