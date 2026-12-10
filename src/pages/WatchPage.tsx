@@ -5,6 +5,7 @@ import { useAuth } from '../auth';
 import { BackLink } from '../components/BackLink';
 import { RatingPicker } from '../components/RatingPicker';
 import { Select } from '../components/Select';
+import { VideoPlayer } from '../components/VideoPlayer';
 import { formatDuration } from '../lib/format';
 import type { Episode, Movie, Rating, Voiceover } from '../types';
 
@@ -35,7 +36,8 @@ export function WatchPage() {
   const [context, setContext] = useState<WatchContext | null>(null);
   const [voiceovers, setVoiceovers] = useState<Voiceover[]>([]);
   const [rating, setRating] = useState<Rating | null>(null);
-  const [stream, setStream] = useState<VideoStreamUrls | null>(null);
+  const [baseStream, setBaseStream] = useState<VideoStreamUrls | null>(null);
+  const [voiceStream, setVoiceStream] = useState<VideoStreamUrls | null>(null);
   const [loading, setLoading] = useState(true);
   const [streamError, setStreamError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,20 +106,24 @@ export function WatchPage() {
       .catch(() => setRating(null));
   }, [token, kind, targetId]);
 
+  const loadBaseStream = useCallback(async (): Promise<VideoStreamUrls> => {
+    if (!token) throw new Error('You are not signed in.');
+    return kind === 'movie'
+      ? api.getMovieStream(token, targetId)
+      : api.getEpisodeStream(token, targetId);
+  }, [token, kind, targetId]);
+
   useEffect(() => {
     if (!token || !Number.isFinite(targetId)) return;
     let cancelled = false;
-    setStream(null);
+    setBaseStream(null);
     setStreamError(null);
-    const request =
-      voiceoverId !== null
-        ? api.getVoiceoverStream(token, voiceoverId)
-        : kind === 'movie'
-          ? api.getMovieStream(token, targetId)
-          : api.getEpisodeStream(token, targetId);
-    void request
+    void loadBaseStream()
       .then((urls) => {
-        if (!cancelled) setStream(urls);
+        if (!cancelled) {
+          setBaseStream(urls);
+          setStreamError(null);
+        }
       })
       .catch((cause) => {
         if (!cancelled) {
@@ -127,7 +133,55 @@ export function WatchPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, kind, targetId, voiceoverId]);
+  }, [token, targetId, loadBaseStream]);
+
+  useEffect(() => {
+    if (!token || !Number.isFinite(targetId) || baseStream?.hlsState !== 'PROCESSING') return;
+    const timer = window.setInterval(() => {
+      void loadBaseStream()
+        .then((urls) => {
+          setBaseStream((current) => {
+            if (!current) return urls;
+            const same =
+              current.hlsState === urls.hlsState &&
+              current.masterUrl === urls.masterUrl &&
+              current.videoUrl === urls.videoUrl;
+            return same ? current : urls;
+          });
+        })
+        .catch(() => undefined);
+    }, 12_000);
+    return () => window.clearInterval(timer);
+  }, [token, targetId, baseStream?.hlsState, loadBaseStream]);
+
+  const hlsReady = Boolean(baseStream?.masterUrl);
+  const hasBaseStream = Boolean(baseStream);
+
+  useEffect(() => {
+    if (!token || voiceoverId === null || !hasBaseStream || hlsReady) {
+      setVoiceStream(null);
+      return;
+    }
+    let cancelled = false;
+    setVoiceStream(null);
+    void api
+      .getVoiceoverStream(token, voiceoverId)
+      .then((urls) => {
+        if (!cancelled) setVoiceStream(urls);
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setStreamError(
+            cause instanceof Error ? cause.message : 'This voiceover cannot be played yet.',
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, voiceoverId, hasBaseStream, hlsReady]);
+
+  const activeStream = hlsReady ? baseStream : voiceStream ?? baseStream;
 
   const voiceoverOptions = useMemo(
     () => [
@@ -155,7 +209,9 @@ export function WatchPage() {
     }
   };
 
-  const source = stream?.videoUrl ?? stream?.mediaUrl ?? null;
+  const legacySource = activeStream ? activeStream.videoUrl ?? activeStream.mediaUrl ?? null : null;
+  const canPlay = Boolean(activeStream && (activeStream.masterUrl || legacySource));
+  const awaitingVoiceover = voiceoverId !== null && hasBaseStream && !hlsReady && !voiceStream;
 
   if (loading) return <p className="muted">Loading video…</p>;
 
@@ -194,6 +250,7 @@ export function WatchPage() {
               value={selectedVoiceover ?? ''}
               options={voiceoverOptions}
               onChange={(value) => {
+                setStreamError(null);
                 const next = new URLSearchParams(searchParams);
                 if (value) next.set('vo', value);
                 else next.delete('vo');
@@ -206,29 +263,16 @@ export function WatchPage() {
       </div>
 
       <div className="watch-player">
-        {source ? (
-          <video
-            key={source}
-            controls
-            playsInline
-            preload="metadata"
-            poster={context.posterUrl || undefined}
-          >
-            <source src={source} />
-            {stream?.subtitlesUrl && (
-              <track
-                key={stream.subtitlesUrl}
-                kind="subtitles"
-                src={stream.subtitlesUrl}
-                srcLang="en"
-                label="Subtitles"
-                default
-              />
-            )}
-          </video>
+        {canPlay && activeStream ? (
+          <VideoPlayer
+            stream={activeStream}
+            poster={context.posterUrl}
+            voiceoverId={hlsReady ? voiceoverId : null}
+            voiceovers={voiceovers}
+          />
         ) : (
           <div className="watch-placeholder">
-            {streamError ? (
+            {streamError && !awaitingVoiceover ? (
               <>
                 <p className="form-error">{streamError}</p>
                 <p className="hint">Moderators can attach a video from the film or episode page.</p>
@@ -236,12 +280,30 @@ export function WatchPage() {
             ) : (
               <>
                 <span className="spinner" />
-                <p className="muted">Preparing the stream…</p>
+                <p className="muted">
+                  {activeStream?.hlsState === 'PROCESSING'
+                    ? 'Packaging the stream — this can take a few minutes.'
+                    : awaitingVoiceover
+                      ? 'Loading the voiceover…'
+                      : 'Preparing the stream…'}
+                </p>
               </>
             )}
           </div>
         )}
       </div>
+
+      {baseStream?.hlsState === 'PROCESSING' && (
+        <p className="hint watch-hint">
+          HLS packaging is running in the background. The original file plays meanwhile; alternate
+          audio tracks appear once it finishes.
+        </p>
+      )}
+      {baseStream?.hlsState === 'FAILED' && (
+        <p className="hint watch-hint">
+          HLS packaging failed, so the original file is used. Re-upload the media to retry.
+        </p>
+      )}
 
       {error && (
         <p className="form-error" role="alert">

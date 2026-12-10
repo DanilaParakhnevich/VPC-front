@@ -167,6 +167,7 @@ export function ProfilePage() {
                 onChange={setAvatarUrl}
                 title={user.username}
                 shape="round"
+                preset="avatar"
               />
             </Field>
 

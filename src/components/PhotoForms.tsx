@@ -70,6 +70,7 @@ interface PhotoFormProps {
   photo: Photo;
   albums: PhotoAlbum[];
   onClose: () => void;
+  onRebuildThumbnail?: () => Promise<void>;
   onSubmit: (patch: {
     title: string;
     description: string;
@@ -78,12 +79,13 @@ interface PhotoFormProps {
   }) => Promise<void>;
 }
 
-export function PhotoForm({ photo, albums, onClose, onSubmit }: PhotoFormProps) {
+export function PhotoForm({ photo, albums, onClose, onRebuildThumbnail, onSubmit }: PhotoFormProps) {
   const [title, setTitle] = useState(photo.title);
   const [description, setDescription] = useState(photo.description ?? '');
   const [albumId, setAlbumId] = useState(photo.albumId === null ? '' : String(photo.albumId));
   const [takenAt, setTakenAt] = useState(toDateTimeLocal(photo.takenAt));
   const [busy, setBusy] = useState(false);
+  const [rebuilding, setRebuilding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const options = [
@@ -108,8 +110,20 @@ export function PhotoForm({ photo, albums, onClose, onSubmit }: PhotoFormProps) 
     }
   };
 
+  const rebuild = async () => {
+    if (!onRebuildThumbnail) return;
+    setRebuilding(true);
+    setError(null);
+    try {
+      await onRebuildThumbnail();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not rebuild the preview.');
+      setRebuilding(false);
+    }
+  };
+
   return (
-    <Modal title="Edit photo" eyebrow="Details" onClose={onClose}>
+    <Modal title="Edit photo" eyebrow="Details" onClose={rebuilding ? () => undefined : onClose}>
       <form className="form-grid" onSubmit={submit}>
         <TextField
           id="photo-title"
@@ -143,6 +157,19 @@ export function PhotoForm({ photo, albums, onClose, onSubmit }: PhotoFormProps) 
             onChange={(event) => setTakenAt(event.target.value)}
           />
         </FieldRow>
+        {onRebuildThumbnail && (
+          <div className="form-inline-action">
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => void rebuild()}
+              disabled={busy || rebuilding}
+            >
+              {rebuilding ? 'Rebuilding preview…' : 'Rebuild preview'}
+            </button>
+            <span className="hint">Regenerates the square 640px preview from the image.</span>
+          </div>
+        )}
         {error && <FormError>{error}</FormError>}
         <FormActions label="Save changes" busy={busy} onCancel={onClose} cancelDisabled={busy} />
       </form>

@@ -1423,7 +1423,7 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit, onCreateGen
         </Field>
 
         <Field label="Image (optional)">
-          <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" />
+          <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" preset="avatar" />
         </Field>
 
         <FormMore summary="Description (optional)">
@@ -1573,7 +1573,7 @@ function MusicianForm({ initial, onClose, onSubmit }: MusicianFormProps) {
         </FieldRow>
 
         <Field label="Image">
-          <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" />
+          <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" preset="avatar" />
         </Field>
 
         {error && <FormError>{error}</FormError>}

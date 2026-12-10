@@ -286,6 +286,12 @@ export function PhotoAlbumPage() {
           photo={editingPhoto}
           albums={albums}
           onClose={() => setEditingPhoto(null)}
+          onRebuildThumbnail={async () => {
+            if (!token || !editingPhoto) throw new Error('You are not signed in.');
+            await api.rebuildPhotoThumbnail(token, editingPhoto.id);
+            setEditingPhoto(null);
+            void load();
+          }}
           onSubmit={savePhoto}
         />
       )}

@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { api, ApiError, type ReleaseExportState } from '../api';
+import { useAuth } from '../auth';
 import { BackLink } from '../components/BackLink';
 import { ReleaseArtwork } from '../components/ReleaseArtwork';
-import { IconPlay } from '../components/Icons';
+import { IconDownload, IconPlay } from '../components/Icons';
 import { TrackRow } from '../components/TrackRow';
 import { collectionTypeLabel } from '../lib/collections';
 import { formatLongDuration, formatTrackCount } from '../lib/format';
@@ -9,10 +12,15 @@ import { useLibrary } from '../library';
 import { usePlayer } from '../player';
 import type { Band, Track } from '../types';
 
+const EXPORT_POLL_MS = 4000;
+
 export function AlbumPage() {
   const { id } = useParams();
   const { collectionById, trackById, bandById } = useLibrary();
   const { play } = usePlayer();
+  const { token } = useAuth();
+  const [exportState, setExportState] = useState<ReleaseExportState | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const collection = collectionById.get(Number(id));
 
@@ -36,6 +44,30 @@ export function AlbumPage() {
     .map((bandId) => bandById.get(bandId))
     .filter((band): band is Band => Boolean(band));
   const total = trackList.reduce((sum, track) => sum + track.duration, 0);
+
+  const packing = exportState?.state === 'PROCESSING';
+  const downloadLabel = packing ? `Packing… ${exportState?.progress ?? 0}%` : 'Download ZIP';
+
+  const download = async () => {
+    if (!token) return;
+    setExportError(null);
+    try {
+      let next = await api.startReleaseExport(token, collection.id);
+      setExportState(next);
+      while (next.state === 'PROCESSING') {
+        await new Promise((resolve) => window.setTimeout(resolve, EXPORT_POLL_MS));
+        next = await api.getReleaseExport(token, collection.id);
+        setExportState(next);
+      }
+      if (next.state === 'READY' && next.archiveUrl) {
+        window.location.assign(next.archiveUrl);
+      } else if (next.state === 'FAILED') {
+        setExportError(next.message ?? 'The archive could not be built.');
+      }
+    } catch (cause) {
+      setExportError(cause instanceof ApiError ? cause.message : 'Cannot reach the server.');
+    }
+  };
 
   return (
     <>
@@ -70,7 +102,16 @@ export function AlbumPage() {
               <IconPlay size={16} />
               Play all
             </button>
+            <button className="btn" onClick={download} disabled={packing}>
+              <IconDownload size={16} />
+              {downloadLabel}
+            </button>
           </div>
+          {exportError && (
+            <p className="form-error" role="alert">
+              {exportError}
+            </p>
+          )}
         </div>
       </div>
 

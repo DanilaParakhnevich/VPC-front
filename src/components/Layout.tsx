@@ -8,6 +8,7 @@ import { SubtitlesPanel } from './SubtitlesPanel';
 import {
   IconChevron,
   IconCompass,
+  IconDownload,
   IconHeart,
   IconLayers,
   IconLogout,
@@ -163,6 +164,13 @@ export function Layout() {
               >
                 <IconShield />
                 <span>Moderating</span>
+              </NavLink>
+              <NavLink
+                to="/downloads"
+                className={({ isActive }) => `nav-item${isActive ? ' is-active' : ''}`}
+              >
+                <IconDownload />
+                <span>Downloads</span>
               </NavLink>
               {user?.role === 'ADMIN' && (
                 <NavLink

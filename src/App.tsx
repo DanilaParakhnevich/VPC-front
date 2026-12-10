@@ -10,6 +10,7 @@ import { ArtistPage } from './pages/ArtistPage';
 import { ArtistsPage } from './pages/ArtistsPage';
 import { AuthPage } from './pages/AuthPage';
 import { BrowsePage } from './pages/BrowsePage';
+import { DownloadsPage } from './pages/DownloadsPage';
 import { GenresPage } from './pages/GenresPage';
 import { ManagePage } from './pages/ManagePage';
 import { PlaylistPage } from './pages/PlaylistPage';
@@ -86,6 +87,14 @@ export default function App() {
               element={
                 <RequireRole roles={['MODERATOR', 'ADMIN']}>
                   <ManagePage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="downloads"
+              element={
+                <RequireRole roles={['MODERATOR', 'ADMIN']}>
+                  <DownloadsPage />
                 </RequireRole>
               }
             />

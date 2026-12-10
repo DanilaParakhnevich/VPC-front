@@ -10,8 +10,10 @@ import { useAuth } from '../auth';
 import { ActionMenu } from '../components/ActionMenu';
 import { BackLink } from '../components/BackLink';
 import { Cover } from '../components/Cover';
+import { HlsStatusChip } from '../components/HlsStatusChip';
 import { IconPlay, IconPlus, IconVideo } from '../components/Icons';
 import { Modal } from '../components/Modal';
+import { SubtitleManager } from '../components/SubtitleManager';
 import { VideoUploadModal } from '../components/VideoUploadModal';
 import { VoiceoverManager } from '../components/VoiceoverManager';
 import { EpisodeForm, SeasonForm, SeriesForm } from '../components/VideoForms';
@@ -38,6 +40,7 @@ export function SeriesPage() {
   const [episodeForm, setEpisodeForm] = useState<{ seasonId: number; episode?: Episode } | null>(null);
   const [uploading, setUploading] = useState<Episode | null>(null);
   const [voicesFor, setVoicesFor] = useState<Episode | null>(null);
+  const [subtitlesFor, setSubtitlesFor] = useState<Episode | null>(null);
   const [deletingSeries, setDeletingSeries] = useState(false);
   const [deletingSeason, setDeletingSeason] = useState<Season | null>(null);
   const [deletingEpisode, setDeletingEpisode] = useState<Episode | null>(null);
@@ -301,6 +304,7 @@ export function SeriesPage() {
                           : ''}
                         {episode.ratingCount ? ` · ${episode.ratingCount} ratings` : ''}
                         {episode.subtitleKey ? ' · subtitles' : ''}
+                        {episode.videoKey && <HlsStatusChip kind="episode" id={episode.id} />}
                       </p>
                     </div>
                     <div className="episode-actions">
@@ -316,6 +320,9 @@ export function SeriesPage() {
                       )}
                       <button className="btn btn-quiet btn-small" onClick={() => setVoicesFor(episode)}>
                         Voices
+                      </button>
+                      <button className="btn btn-quiet btn-small" onClick={() => setSubtitlesFor(episode)}>
+                        Subtitles
                       </button>
                       {canManage && (
                         <>
@@ -387,6 +394,15 @@ export function SeriesPage() {
           eyebrow={series.title}
           episodeId={voicesFor.id}
           onClose={() => setVoicesFor(null)}
+        />
+      )}
+
+      {subtitlesFor && (
+        <SubtitleManager
+          title={subtitlesFor.title}
+          eyebrow={series.title}
+          episodeId={subtitlesFor.id}
+          onClose={() => setSubtitlesFor(null)}
         />
       )}
 

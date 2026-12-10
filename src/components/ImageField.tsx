@@ -1,5 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { api } from '../api';
+import { api, type ImagePreset } from '../api';
 import { useAuth } from '../auth';
 import { Cover } from './Cover';
 import { IconPhoto } from './Icons';
@@ -9,9 +9,16 @@ interface ImageFieldProps {
   onChange: (url: string) => void;
   title: string;
   shape?: 'square' | 'round';
+  preset?: ImagePreset;
 }
 
-export function ImageField({ value, onChange, title, shape = 'square' }: ImageFieldProps) {
+export function ImageField({
+  value,
+  onChange,
+  title,
+  shape = 'square',
+  preset = 'cover',
+}: ImageFieldProps) {
   const { token } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -25,7 +32,7 @@ export function ImageField({ value, onChange, title, shape = 'square' }: ImageFi
     setError(null);
     setProgress(0);
     try {
-      const publicUrl = await api.uploadPhoto(token, file, (fraction) => setProgress(fraction));
+      const publicUrl = await api.uploadPhoto(token, file, preset, (fraction) => setProgress(fraction));
       onChange(publicUrl);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not upload the image.');
@@ -68,7 +75,7 @@ export function ImageField({ value, onChange, title, shape = 'square' }: ImageFi
           />
         </div>
         <span className={error ? 'form-error' : 'hint'}>
-          {error ?? 'JPEG, PNG or WebP. Uploaded straight to storage.'}
+          {error ?? 'JPEG, PNG or WebP. Resized and compressed on upload.'}
         </span>
       </div>
     </div>

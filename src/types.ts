@@ -164,6 +164,44 @@ export interface Voiceover {
   subtitleKey: string | null;
 }
 
+export type HlsState = 'NONE' | 'PROCESSING' | 'READY' | 'FAILED';
+
+export interface SubtitleTrack {
+  id: number;
+  name: string;
+  language: string | null;
+  url: string;
+}
+
+export interface Subtitle {
+  id: number;
+  movieId: number | null;
+  episodeId: number | null;
+  name: string;
+  language: string | null;
+  subtitleKey: string | null;
+}
+
+export interface Torrent {
+  hash: string;
+  name: string;
+  size: number;
+  totalSize: number;
+  progress: number;
+  downloadSpeed: number;
+  uploadSpeed: number;
+  eta: number;
+  state: string;
+  category: string | null;
+  savePath: string | null;
+  contentPath: string | null;
+  seeds: number;
+  leechers: number;
+  ratio: number;
+  downloaded: number;
+  amountLeft: number;
+}
+
 export interface Rating {
   targetType: 'MOVIE' | 'EPISODE';
   targetId: number;

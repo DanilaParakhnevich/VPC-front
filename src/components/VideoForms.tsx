@@ -105,10 +105,10 @@ export function MovieForm({ title, eyebrow, initial, onSubmit, onClose }: MovieF
 
         <FieldRow>
           <Field label="Poster">
-            <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Poster'} />
+            <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Poster'} preset="poster" />
           </Field>
           <Field label="Backdrop">
-            <ImageField value={backdropUrl} onChange={setBackdropUrl} title={name || 'Backdrop'} />
+            <ImageField value={backdropUrl} onChange={setBackdropUrl} title={name || 'Backdrop'} preset="backdrop" />
           </Field>
         </FieldRow>
 
@@ -248,10 +248,10 @@ export function SeriesForm({ title, eyebrow, initial, onSubmit, onClose }: Serie
 
         <FieldRow>
           <Field label="Poster">
-            <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Poster'} />
+            <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Poster'} preset="poster" />
           </Field>
           <Field label="Backdrop">
-            <ImageField value={backdropUrl} onChange={setBackdropUrl} title={name || 'Backdrop'} />
+            <ImageField value={backdropUrl} onChange={setBackdropUrl} title={name || 'Backdrop'} preset="backdrop" />
           </Field>
         </FieldRow>
 
@@ -317,7 +317,7 @@ export function SeasonForm({ title, eyebrow, initial, onSubmit, onClose }: Seaso
           />
         </FieldRow>
         <Field label="Poster (optional)">
-          <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Season'} />
+          <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Season'} preset="poster" />
         </Field>
         {error && <FormError>{error}</FormError>}
         <FormActions
@@ -489,9 +489,7 @@ interface VoiceoverFormProps extends FormShellProps {
   movieId?: number;
   episodeId?: number;
   onSubmit: (draft: VoiceoverDraft) => Promise<void>;
-}
-
-export function VoiceoverForm({ title, eyebrow, movieId, episodeId, onSubmit, onClose }: VoiceoverFormProps) {
+}export function VoiceoverForm({ title, eyebrow, movieId, episodeId, onSubmit, onClose }: VoiceoverFormProps) {
   const [name, setName] = useState('');
   const [language, setLanguage] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -550,7 +548,7 @@ export function VoiceoverForm({ title, eyebrow, movieId, episodeId, onSubmit, on
           hint={
             file
               ? `Selected: ${file.name}`
-              : 'Video replaces the picture; audio plays over the original stream.'
+              : 'Prefer an audio track (.m4a/.mp3) — the server builds the AAC HLS track from it. A full video dub is converted too.'
           }
         >
           <input
@@ -580,6 +578,87 @@ export function VoiceoverForm({ title, eyebrow, movieId, episodeId, onSubmit, on
           label="Add voiceover"
           onCancel={onClose}
           cancelDisabled={progress !== null}
+        />
+      </form>
+    </Modal>
+  );
+}
+
+export interface SubtitleFormDraft {
+  name: string;
+  language: string;
+  file: File;
+}
+
+interface SubtitleFormProps extends FormShellProps {
+  onSubmit: (draft: SubtitleFormDraft) => Promise<void>;
+}
+
+export function SubtitleForm({ title, eyebrow, onSubmit, onClose }: SubtitleFormProps) {
+  const [name, setName] = useState('');
+  const [language, setLanguage] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      if (!file) throw new Error('Attach a .vtt, LRC or plain-text subtitle file.');
+      await onSubmit({ name, language, file });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the subtitles.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={title} eyebrow={eyebrow} onClose={busy ? () => undefined : onClose}>
+      <form className="form-grid" onSubmit={submit}>
+        <FieldRow>
+          <TextField
+            id="subtitle-name"
+            label="Name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="English (SDH)"
+            maxLength={120}
+            autoFocus
+            required
+          />
+          <TextField
+            id="subtitle-language"
+            label="Language"
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+            placeholder="en"
+            maxLength={20}
+          />
+        </FieldRow>
+
+        <Field
+          label="Subtitles (.vtt, LRC or plain text)"
+          htmlFor="subtitle-file"
+          hint={file ? `Selected: ${file.name}` : 'Stored as WebVTT; plain lines follow the film timing.'}
+        >
+          <input
+            id="subtitle-file"
+            type="file"
+            accept=".vtt,.lrc,.txt,text/vtt,text/plain"
+            className="input-file"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            required
+          />
+        </Field>
+
+        {error && <FormError>{error}</FormError>}
+        <FormActions
+          busy={busy}
+          label="Add subtitles"
+          onCancel={onClose}
+          cancelDisabled={busy}
         />
       </form>
     </Modal>

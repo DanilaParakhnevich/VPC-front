@@ -5,9 +5,11 @@ import { useAuth } from '../auth';
 import { ActionMenu } from '../components/ActionMenu';
 import { BackLink } from '../components/BackLink';
 import { Cover } from '../components/Cover';
-import { IconPlay, IconPlus, IconVideo } from '../components/Icons';
+import { HlsStatusChip } from '../components/HlsStatusChip';
+import { IconPlay, IconPlus, IconSubtitles, IconVideo } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { RatingPicker } from '../components/RatingPicker';
+import { SubtitleManager } from '../components/SubtitleManager';
 import { VideoUploadModal } from '../components/VideoUploadModal';
 import { MovieForm, VoiceoverForm } from '../components/VideoForms';
 import { formatLongDuration } from '../lib/format';
@@ -32,6 +34,7 @@ export function MoviePage() {
   const [posterBusy, setPosterBusy] = useState(false);
   const [addingVoiceover, setAddingVoiceover] = useState(false);
   const [deletingVoiceover, setDeletingVoiceover] = useState<Voiceover | null>(null);
+  const [managingSubtitles, setManagingSubtitles] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
@@ -246,6 +249,7 @@ export function MoviePage() {
                   />
                 </>
               )}
+              {movie.videoKey && <HlsStatusChip kind="movie" id={movie.id} />}
             </div>
             {error && (
               <p className="form-error" role="alert">
@@ -308,6 +312,21 @@ export function MoviePage() {
         <p className="hint">Pick a voiceover on the watch screen before playback starts.</p>
       </section>
 
+      {canManage && (
+        <section className="section">
+          <div className="section-head">
+            <h2 className="section-title">Subtitles</h2>
+            <button className="link-btn" onClick={() => setManagingSubtitles(true)}>
+              <IconSubtitles size={13} /> Manage subtitles
+            </button>
+          </div>
+          <p className="hint">
+            Standalone translations — available in the player with any audio track once the HLS
+            package is ready.
+          </p>
+        </section>
+      )}
+
       {editing && (
         <MovieForm
           title={`Edit “${movie.title}”`}
@@ -336,6 +355,15 @@ export function MoviePage() {
           movieId={movie.id}
           onClose={() => setAddingVoiceover(false)}
           onSubmit={addVoiceover}
+        />
+      )}
+
+      {managingSubtitles && (
+        <SubtitleManager
+          title={movie.title}
+          eyebrow="Film subtitles"
+          movieId={movie.id}
+          onClose={() => setManagingSubtitles(false)}
         />
       )}
 

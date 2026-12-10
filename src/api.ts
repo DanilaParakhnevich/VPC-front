@@ -4,6 +4,7 @@ import type {
   CollectionType,
   Episode,
   Genre,
+  HlsState,
   LibraryData,
   Movie,
   Musician,
@@ -19,6 +20,9 @@ import type {
   Series,
   Session,
   SeasonSummary,
+  Subtitle,
+  SubtitleTrack,
+  Torrent,
   Track,
   User,
   Voiceover,
@@ -32,6 +36,9 @@ const ASR_JOB_TIMEOUT = 2 * 60 * 60 * 1000;
 const ASR_UPLOAD_TIMEOUT = 10 * 60 * 1000;
 export const UNAUTHORIZED_EVENT = 'vpc:unauthorized';
 
+/** Sizes the backend enforces on upload; see POST /api/media/images/process. */
+export type ImagePreset = 'avatar' | 'cover' | 'poster' | 'backdrop';
+
 export class ApiError extends Error {
   status: number;
   code: string | undefined;
@@ -44,8 +51,25 @@ export class ApiError extends Error {
   }
 }
 
-export interface TrackDraft {
-  title: string;
+/** Background ZIP packaging of a release: poll until state is READY. */
+export interface ReleaseExportState {
+  state: 'NONE' | 'PROCESSING' | 'READY' | 'FAILED';
+  archiveUrl: string | null;
+  progress: number | null;
+  message: string | null;
+}
+
+export function toReleaseExport(raw: Raw): ReleaseExportState {
+  const state = typeof raw.state === 'string' ? raw.state : 'NONE';
+  return {
+    state: (['NONE', 'PROCESSING', 'READY', 'FAILED'].includes(state) ? state : 'NONE') as ReleaseExportState['state'],
+    archiveUrl: typeof raw.archiveUrl === 'string' ? raw.archiveUrl : null,
+    progress: typeof raw.progress === 'number' ? raw.progress : null,
+    message: typeof raw.message === 'string' ? raw.message : null,
+  };
+}
+
+export interface TrackDraft {  title: string;
   bandIds: number[];
   genreIds: number[];
   collectionId: number | null;
@@ -193,10 +217,18 @@ interface StreamUrls {
 }
 
 export interface VideoStreamUrls {
-  videoUrl?: string;
-  mediaUrl?: string;
+  videoUrl: string | null;
+  mediaUrl: string | null;
+  masterUrl: string | null;
+  hlsState: HlsState | null;
   subtitlesUrl: string | null;
+  subtitles: SubtitleTrack[];
   expiresIn: number;
+}
+
+export interface SubtitleDraft {
+  name: string;
+  language: string;
 }
 
 interface VideoUploadGrant {
@@ -373,7 +405,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (response.status === 204) return undefined as T;
-  const payload = (await response.json()) as T & Envelope;
+  const rawBody = await response.text();
+  if (!rawBody) return undefined as T;
+  const payload = JSON.parse(rawBody) as T & Envelope;
   if (payload && typeof payload === 'object' && payload.responseType === 'ERROR') {
     const code = typeof payload.responseCode === 'string' ? payload.responseCode : undefined;
     throw new ApiError(
@@ -602,6 +636,74 @@ function toRating(raw: Raw): Rating {
     score: numOrNull(raw.score),
     averageRating: numOrNull(raw.averageRating),
     ratingCount: Number(raw.ratingCount) || 0,
+  };
+}
+
+const HLS_STATES: HlsState[] = ['NONE', 'PROCESSING', 'READY', 'FAILED'];
+
+function toHlsState(value: unknown): HlsState | null {
+  return typeof value === 'string' && HLS_STATES.includes(value as HlsState)
+    ? (value as HlsState)
+    : null;
+}
+
+function toSubtitleTrack(raw: Raw): SubtitleTrack {
+  return {
+    id: Number(raw.id),
+    name: text(raw.name, 'Subtitles'),
+    language: optionalText(raw.language ?? raw.srclang),
+    url: text(raw.url),
+  };
+}
+
+function toVideoStream(raw: Raw): VideoStreamUrls {
+  const tracks = Array.isArray(raw.subtitles)
+    ? raw.subtitles
+        .map((entry) => toSubtitleTrack(entry as Raw))
+        .filter((track) => track.url)
+    : [];
+  return {
+    videoUrl: optionalText(raw.videoUrl),
+    mediaUrl: optionalText(raw.mediaUrl),
+    masterUrl: optionalText(raw.masterUrl),
+    hlsState: toHlsState(raw.hlsState ?? raw.hlsStatus),
+    subtitlesUrl: optionalText(raw.subtitlesUrl),
+    subtitles: tracks,
+    expiresIn: Number(raw.expiresIn) || 0,
+  };
+}
+
+function toSubtitle(raw: Raw): Subtitle {
+  return {
+    id: Number(raw.id),
+    movieId: numOrNull(raw.movieId),
+    episodeId: numOrNull(raw.episodeId),
+    name: text(raw.name, 'Subtitles'),
+    language: optionalText(raw.language),
+    subtitleKey: optionalText(raw.subtitleKey),
+  };
+}
+
+function toTorrent(raw: Raw): Torrent {
+  const total = Number(raw.totalSize ?? raw.size) || 0;
+  return {
+    hash: text(raw.hash),
+    name: text(raw.name, 'Torrent'),
+    size: Number(raw.size) || total,
+    totalSize: total,
+    progress: Math.min(1, Math.max(0, Number(raw.progress) || 0)),
+    downloadSpeed: Number(raw.downloadSpeed) || 0,
+    uploadSpeed: Number(raw.uploadSpeed) || 0,
+    eta: Number(raw.eta) || 0,
+    state: text(raw.state, 'unknown'),
+    category: optionalText(raw.category),
+    savePath: optionalText(raw.savePath),
+    contentPath: optionalText(raw.contentPath),
+    seeds: Number(raw.seeds) || 0,
+    leechers: Number(raw.leechers) || 0,
+    ratio: Number(raw.ratio) || 0,
+    downloaded: Number(raw.downloaded) || 0,
+    amountLeft: Number(raw.amountLeft) || 0,
   };
 }
 
@@ -980,7 +1082,12 @@ export const api = {
   },
 
   async getMovieStream(token: string, id: number): Promise<VideoStreamUrls> {
-    return request<VideoStreamUrls>(`/api/video/movies/${id}/stream-url`, { token });
+    return toVideoStream(await request<Raw>(`/api/video/movies/${id}/stream-url`, { token }));
+  },
+
+  async getMovieHlsStatus(token: string, id: number): Promise<HlsState | null> {
+    const raw = await request<Raw | string>(`/api/video/movies/${id}/hls-status`, { token });
+    return typeof raw === 'string' ? toHlsState(raw) : toHlsState(raw?.hlsStatus ?? raw?.hlsState ?? raw?.status);
   },
 
   async makeMoviePoster(token: string, id: number): Promise<Movie> {
@@ -1138,7 +1245,12 @@ export const api = {
   },
 
   async getEpisodeStream(token: string, id: number): Promise<VideoStreamUrls> {
-    return request<VideoStreamUrls>(`/api/video/episodes/${id}/stream-url`, { token });
+    return toVideoStream(await request<Raw>(`/api/video/episodes/${id}/stream-url`, { token }));
+  },
+
+  async getEpisodeHlsStatus(token: string, id: number): Promise<HlsState | null> {
+    const raw = await request<Raw | string>(`/api/video/episodes/${id}/hls-status`, { token });
+    return typeof raw === 'string' ? toHlsState(raw) : toHlsState(raw?.hlsStatus ?? raw?.hlsState ?? raw?.status);
   },
 
   // ---------- Video: voiceovers ----------
@@ -1223,7 +1335,123 @@ export const api = {
   },
 
   async getVoiceoverStream(token: string, id: number): Promise<VideoStreamUrls> {
-    return request<VideoStreamUrls>(`/api/video/voiceovers/${id}/stream-url`, { token });
+    return toVideoStream(await request<Raw>(`/api/video/voiceovers/${id}/stream-url`, { token }));
+  },
+
+  // ---------- Video: standalone subtitle tracks ----------
+
+  async getSubtitles(
+    token: string,
+    target: { movieId?: number; episodeId?: number },
+  ): Promise<Subtitle[]> {
+    if (!target.movieId && !target.episodeId) return [];
+    const query = target.movieId ? `movieId=${target.movieId}` : `episodeId=${target.episodeId}`;
+    const raw = await request<Raw[] | { content?: Raw[] }>(`/api/video/subtitles?${query}`, {
+      token,
+    });
+    const list = Array.isArray(raw) ? raw : Array.isArray(raw.content) ? raw.content : [];
+    return list.map((entry) => toSubtitle(entry as Raw));
+  },
+
+  async createSubtitle(
+    token: string,
+    target: { movieId?: number; episodeId?: number },
+    draft: SubtitleDraft,
+  ): Promise<Subtitle> {
+    const name = draft.name.trim();
+    if (!name) throw new Error('A subtitle track needs a name.');
+    const body: Raw = { name };
+    if (target.movieId) body.movieId = target.movieId;
+    if (target.episodeId) body.episodeId = target.episodeId;
+    if (draft.language.trim()) body.language = draft.language.trim();
+    return toSubtitle(
+      await request<Raw>('/api/video/subtitles', { method: 'POST', token, body }),
+    );
+  },
+
+  async uploadSubtitleFile(token: string, id: number, vtt: string): Promise<void> {
+    const grant = await request<{
+      key?: string;
+      subtitleKey?: string;
+      uploadUrl?: string;
+      subtitleUploadUrl?: string;
+      contentType?: string;
+    }>(`/api/video/subtitles/${id}/upload-url`, { method: 'POST', token });
+    const uploadUrl = grant.subtitleUploadUrl || grant.uploadUrl;
+    const subtitleKey = grant.subtitleKey || grant.key;
+    if (!uploadUrl || !subtitleKey) {
+      throw new Error('The media service did not return a subtitles upload URL.');
+    }
+    await putToStorage(uploadUrl, vtt, 'text/vtt');
+    await request(`/api/video/subtitles/${id}/media`, {
+      method: 'PUT',
+      token,
+      body: { subtitleKey },
+    });
+  },
+
+  async deleteSubtitle(token: string, id: number): Promise<void> {
+    await request(`/api/video/subtitles/${id}`, { method: 'DELETE', token });
+  },
+
+  // ---------- Downloads (qBittorrent proxy) ----------
+
+  async getDownloads(token: string, filter = 'all'): Promise<Torrent[]> {
+    const raw = await request<Raw[]>(`/api/downloads?filter=${encodeURIComponent(filter)}`, {
+      token,
+    });
+    return Array.isArray(raw) ? raw.map((entry) => toTorrent(entry as Raw)) : [];
+  },
+
+  async addMagnet(
+    token: string,
+    options: { magnet: string; savePath?: string; category?: string; paused?: boolean },
+  ): Promise<void> {
+    const magnet = options.magnet.trim();
+    if (!magnet.startsWith('magnet:')) throw new Error('Enter a valid magnet link.');
+    const body: Raw = { magnet };
+    if (options.savePath?.trim()) body.savePath = options.savePath.trim();
+    if (options.category?.trim()) body.category = options.category.trim();
+    if (options.paused) body.paused = true;
+    await request('/api/downloads', {
+      method: 'POST',
+      token,
+      body,
+      timeoutMs: SLOW_TIMEOUT,
+    });
+  },
+
+  async addTorrentFile(
+    token: string,
+    file: File,
+    options: { savePath?: string; category?: string; paused?: boolean } = {},
+  ): Promise<void> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    if (options.savePath?.trim()) form.append('savePath', options.savePath.trim());
+    if (options.category?.trim()) form.append('category', options.category.trim());
+    if (options.paused) form.append('paused', 'true');
+    await request('/api/downloads', {
+      method: 'POST',
+      token,
+      form,
+      timeoutMs: SLOW_TIMEOUT,
+    });
+  },
+
+  async pauseDownload(token: string, hash: string): Promise<void> {
+    await request(`/api/downloads/${encodeURIComponent(hash)}/pause`, { method: 'POST', token });
+  },
+
+  async resumeDownload(token: string, hash: string): Promise<void> {
+    await request(`/api/downloads/${encodeURIComponent(hash)}/resume`, { method: 'POST', token });
+  },
+
+  async deleteDownload(token: string, hash: string, deleteFiles: boolean): Promise<void> {
+    await request(
+      `/api/downloads/${encodeURIComponent(hash)}?deleteFiles=${deleteFiles ? 'true' : 'false'}`,
+      { method: 'DELETE', token, timeoutMs: SLOW_TIMEOUT },
+    );
   },
 
   // ---------- Video: ratings ----------
@@ -1605,6 +1833,22 @@ export const api = {
     await request(`/api/collections/${id}`, { method: 'DELETE', token });
   },
 
+  /** Starts background packing of the release into a tagged ZIP archive. */
+  async startReleaseExport(token: string, id: number): Promise<ReleaseExportState> {
+    const raw = await request<Raw>(`/api/collections/${id}/export`, {
+      method: 'POST',
+      token,
+      timeoutMs: SLOW_TIMEOUT,
+    });
+    return toReleaseExport(raw);
+  },
+
+  /** Polls the archive state; archiveUrl is a presigned S3 link once READY. */
+  async getReleaseExport(token: string, id: number): Promise<ReleaseExportState> {
+    const raw = await request<Raw>(`/api/collections/${id}/export`, { token });
+    return toReleaseExport(raw);
+  },
+
   async deleteBand(token: string, id: number): Promise<void> {
     await request(`/api/bands/${id}`, { method: 'DELETE', token });
   },
@@ -1624,10 +1868,12 @@ export const api = {
   async uploadPhoto(
     token: string,
     file: File,
+    preset: ImagePreset = 'cover',
     onProgress?: (fraction: number) => void,
   ): Promise<string> {
     const contentType = photoContentType(file);
     const grant = await request<{
+      key: string;
       uploadUrl: string;
       publicUrl: string;
       contentType?: string;
@@ -1635,11 +1881,20 @@ export const api = {
       method: 'POST',
       token,
     });
-    if (!grant.uploadUrl || !grant.publicUrl) {
+    if (!grant.uploadUrl || !grant.publicUrl || !grant.key) {
       throw new Error('The media service did not return an upload URL. Try again.');
     }
     await putToStorage(grant.uploadUrl, file, grant.contentType || contentType, onProgress);
-    return grant.publicUrl;
+    try {
+      const processed = await request<{ publicUrl?: string; url?: string }>(
+        `/api/media/images/process?key=${encodeURIComponent(grant.key)}&preset=${preset}&deleteSource=true`,
+        { method: 'POST', token, timeoutMs: SLOW_TIMEOUT },
+      );
+      return processed.publicUrl || processed.url || grant.publicUrl;
+    } catch {
+      // keep the upload usable if the backend cannot decode it (e.g. exotic formats)
+      return grant.publicUrl;
+    }
   },
 
   async getPlaylists(token: string): Promise<Playlist[]> {
