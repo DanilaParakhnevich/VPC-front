@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { buildSubtitleVtt, probeMediaDuration } from '../lib/subtitles';
+import { Field, FormActions, FormError } from './Form';
 import { Modal } from './Modal';
 
 interface VideoUploadInput {
@@ -70,8 +71,17 @@ export function VideoUploadModal({
   return (
     <Modal title={title} eyebrow={eyebrow} onClose={busy ? () => undefined : onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="video-file">{hasExistingVideo ? 'Replace video (optional)' : 'Video file'}</label>
+        <Field
+          label={hasExistingVideo ? 'Replace video (optional)' : 'Video file'}
+          htmlFor="video-file"
+          hint={
+            file
+              ? `Selected: ${file.name}`
+              : hasExistingVideo
+                ? 'A video is attached. Choose a file only to replace it.'
+                : 'MP4 or WebM. Uploaded straight to storage.'
+          }
+        >
           <input
             id="video-file"
             type="file"
@@ -83,17 +93,32 @@ export function VideoUploadModal({
               if (event.target.files?.[0]) setRemoveSubtitles(false);
             }}
           />
-          <span className="hint">
-            {file
-              ? `Selected: ${file.name}`
-              : hasExistingVideo
-                ? 'A video is attached. Choose a file only to replace it.'
-                : 'MP4 or WebM. Uploaded straight to storage.'}
-          </span>
-        </div>
+        </Field>
 
-        <div className="field">
-          <label htmlFor="video-subtitles">Subtitles (.vtt, LRC or plain text — optional)</label>
+        <Field
+          label="Subtitles (.vtt, LRC or plain text — optional)"
+          htmlFor="video-subtitles"
+          hint={
+            subtitleFile
+              ? `Selected: ${subtitleFile.name}`
+              : hasExistingSubtitles
+                ? 'Subtitles are attached. Choose a file only to replace them.'
+                : 'Optional. Plain lines are spread evenly across the video.'
+          }
+          footer={
+            hasExistingSubtitles && !subtitleFile && !file ? (
+              <label className="check-row form-check">
+                <input
+                  type="checkbox"
+                  checked={removeSubtitles}
+                  disabled={busy}
+                  onChange={(event) => setRemoveSubtitles(event.target.checked)}
+                />
+                <span>Remove existing subtitles</span>
+              </label>
+            ) : undefined
+          }
+        >
           <input
             id="video-subtitles"
             type="file"
@@ -105,25 +130,7 @@ export function VideoUploadModal({
               if (event.target.files?.[0]) setRemoveSubtitles(false);
             }}
           />
-          <span className="hint">
-            {subtitleFile
-              ? `Selected: ${subtitleFile.name}`
-              : hasExistingSubtitles
-                ? 'Subtitles are attached. Choose a file only to replace them.'
-                : 'Optional. Plain lines are spread evenly across the video.'}
-          </span>
-          {hasExistingSubtitles && !subtitleFile && !file && (
-            <label className="check-row form-check">
-              <input
-                type="checkbox"
-                checked={removeSubtitles}
-                disabled={busy}
-                onChange={(event) => setRemoveSubtitles(event.target.checked)}
-              />
-              <span>Remove existing subtitles</span>
-            </label>
-          )}
-        </div>
+        </Field>
 
         {progress !== null && (
           <div className="upload-progress" role="status">
@@ -132,20 +139,15 @@ export function VideoUploadModal({
           </div>
         )}
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <FormError>{error}</FormError>}
 
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Uploading…' : 'Save media'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-        </div>
+        <FormActions
+          label="Save media"
+          busy={busy}
+          busyLabel="Uploading…"
+          onCancel={onClose}
+          cancelDisabled={busy}
+        />
       </form>
     </Modal>
   );

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { FormError, TextField } from '../components/Form';
 import { IconDisc, IconLayers, IconMusic, IconUsers } from '../components/Icons';
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
@@ -98,58 +99,45 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           </p>
 
           <div className="auth-form">
-            <div className="field">
-              <label htmlFor="username">Username</label>
-              <input
-                id="username"
-                className="input"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder="collector"
-                autoComplete="username"
-                minLength={3}
-                maxLength={50}
-                required
-              />
-            </div>
+            <TextField
+              id="username"
+              label="Username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder="collector"
+              autoComplete="username"
+              minLength={3}
+              maxLength={50}
+              required
+            />
 
             {mode === 'register' && (
-              <div className="field">
-                <label htmlFor="email">Email</label>
-                <input
-                  id="email"
-                  type="email"
-                  className="input"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  required
-                />
-              </div>
-            )}
-
-            <div className="field">
-              <label htmlFor="password">Password</label>
-              <input
-                id="password"
-                type="password"
-                className="input"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={mode === 'register' ? 'At least 8 characters' : '••••••••'}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                minLength={8}
+              <TextField
+                id="email"
+                type="email"
+                label="Email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@example.com"
+                autoComplete="email"
                 required
               />
-            </div>
+            )}
+
+            <TextField
+              id="password"
+              type="password"
+              label="Password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={mode === 'register' ? 'At least 8 characters' : '••••••••'}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              minLength={8}
+              required
+            />
           </div>
 
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
+          {error && <FormError>{error}</FormError>}
 
           <button className="btn btn-primary btn-block auth-submit" type="submit" disabled={busy}>
             {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}

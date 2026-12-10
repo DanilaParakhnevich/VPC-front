@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   api,
   type BandDraft,
@@ -11,12 +11,22 @@ import { useAuth } from '../auth';
 import { ActionMenu } from '../components/ActionMenu';
 import { BulkUploadModal } from '../components/BulkUploadModal';
 import { Cover } from '../components/Cover';
+import {
+  Field,
+  FieldRow,
+  FormActions,
+  FormError,
+  FormMore,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '../components/Form';
 import { IconPlus } from '../components/Icons';
 import { ImageField } from '../components/ImageField';
 import { Modal } from '../components/Modal';
 import { MultiPicker } from '../components/MultiPicker';
 import { PageHead } from '../components/PageHead';
-import { Select } from '../components/Select';
+import { Select, type SelectOption } from '../components/Select';
 import { collectionTypeLabel, collectionTypeShort } from '../lib/collections';
 import { formatDate, formatDuration } from '../lib/format';
 import { buildSubtitleVtt, hasTimedText, probeMediaDuration } from '../lib/subtitles';
@@ -430,6 +440,7 @@ export function ManagePage() {
           onSubmit={(draft, id) => saveRelease(draft, id ?? editingRelease?.id)}
           ensureRelease={persistRelease}
           onCreateTrack={addTrackToRelease}
+          onCreateBand={quickCreateArtist}
           onCreateGenre={quickCreateGenre}
         />
       )}
@@ -553,55 +564,9 @@ function TrackForm({
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [subtitleFile, setSubtitleFile] = useState<File | null>(null);
   const [removeSubtitles, setRemoveSubtitles] = useState(false);
-  const [artistOpen, setArtistOpen] = useState(false);
-  const [artistName, setArtistName] = useState('');
-  const [artistBusy, setArtistBusy] = useState(false);
-  const [artistError, setArtistError] = useState<string | null>(null);
-  const [releaseOpen, setReleaseOpen] = useState(false);
-  const [releaseTitle, setReleaseTitle] = useState('');
-  const [releaseType, setReleaseType] = useState<CollectionType>('ALBUM');
-  const [releaseBusy, setReleaseBusy] = useState(false);
-  const [releaseError, setReleaseError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-
-  const failureText = (cause: unknown, fallback: string) =>
-    cause instanceof Error ? cause.message : fallback;
-
-  const addArtist = async () => {
-    const name = artistName.trim();
-    if (!name || artistBusy) return;
-    setArtistBusy(true);
-    setArtistError(null);
-    try {
-      const id = await onCreateBand(name);
-      setBandId(String(id));
-      setArtistName('');
-      setArtistOpen(false);
-    } catch (cause) {
-      setArtistError(failureText(cause, 'Could not create the band.'));
-    } finally {
-      setArtistBusy(false);
-    }
-  };
-
-  const addRelease = async () => {
-    const nextTitle = releaseTitle.trim();
-    if (!nextTitle || releaseBusy) return;
-    setReleaseBusy(true);
-    setReleaseError(null);
-    try {
-      const id = await onCreateCollection(nextTitle, releaseType);
-      setCollectionId(String(id));
-      setReleaseTitle('');
-      setReleaseOpen(false);
-    } catch (cause) {
-      setReleaseError(failureText(cause, 'Could not create the release.'));
-    } finally {
-      setReleaseBusy(false);
-    }
-  };
 
   const toggleGenre = (genreId: number) =>
     setGenreIds((current) =>
@@ -664,95 +629,311 @@ function TrackForm({
       wide
     >
       <form className="form-grid" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="track-title">Title</label>
-          <input
-            id="track-title"
-            className="input"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="So What"
-            maxLength={255}
-            autoFocus
-            required
-          />
-        </div>
+        <TrackFields
+          idPrefix="track"
+          title={title}
+          onTitleChange={setTitle}
+          autoFocus
+          bands={bands}
+          bandId={bandId}
+          onBandChange={setBandId}
+          onCreateBand={onCreateBand}
+          genres={genres}
+          genreIds={genreIds}
+          onToggleGenre={toggleGenre}
+          onCreateGenre={onCreateGenre}
+          release={{
+            mode: 'select',
+            value: collectionId,
+            options: albums.map((album) => ({
+              value: String(album.id),
+              label: `${album.title} · ${collectionTypeLabel[album.collectionType]}`,
+            })),
+            onChange: setCollectionId,
+            placeholder: albums.length === 0 ? 'Create a release' : 'Choose a release',
+            onCreate: onCreateCollection,
+            hint:
+              albums.length === 0
+                ? 'Every track needs a release. Create one right here.'
+                : 'The release can be an album, single/EP or demo album.',
+          }}
+          mediaLabel={initial ? 'Replace audio or video (optional)' : 'Audio or video file'}
+          mediaRequired={!initial}
+          audio={audioFile}
+          onAudioChange={chooseAudio}
+          mediaHint={
+            audioFile
+              ? `Selected: ${audioFile.name}`
+              : initial
+                ? initial.trackPathId
+                  ? 'Media is attached. Choose a file only to replace it.'
+                  : 'No media attached yet. Choose a file to add playback.'
+                : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM.'
+          }
+          subtitle={subtitleFile}
+          onSubtitleChange={(file) => {
+            setSubtitleFile(file);
+            if (file) setRemoveSubtitles(false);
+          }}
+          subtitleHint={
+            subtitleFile
+              ? `Selected: ${subtitleFile.name}`
+              : initial?.subtitlePathId
+                ? 'Text is attached. Choose a .vtt only to replace it.'
+                : 'Optional WebVTT text file for the player.'
+          }
+          hasExistingSubtitles={Boolean(initial?.subtitlePathId)}
+          removeSubtitles={removeSubtitles}
+          onRemoveSubtitlesChange={setRemoveSubtitles}
+        />
 
-        <div className="form-row">
-          <div className="field">
-            <div className="field-head">
-              <label htmlFor="track-artist">Band</label>
+        {error && <FormError>{error}</FormError>}
+
+        <FormActions
+          label={initial ? 'Save track' : 'Upload track'}
+          busy={busy}
+          busyLabel={
+            uploadProgress !== null
+              ? `Uploading… ${Math.round(uploadProgress * 100)}%`
+              : initial
+                ? 'Saving…'
+                : 'Uploading…'
+          }
+          onCancel={onClose}
+        />
+      </form>
+    </Modal>
+  );
+}
+
+interface TrackReleaseSelect {
+  mode: 'select';
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  placeholder: string;
+  onCreate?: (title: string, collectionType: CollectionType) => Promise<number>;
+  hint: string;
+}
+
+interface TrackReleaseFixed {
+  mode: 'fixed';
+  label: string;
+  hint?: string;
+}
+
+interface TrackFieldsProps {
+  idPrefix: string;
+  title: string;
+  onTitleChange: (value: string) => void;
+  onTitleEnter?: () => void;
+  titleRequired?: boolean;
+  autoFocus?: boolean;
+  bands: Band[];
+  bandId: string;
+  onBandChange: (value: string) => void;
+  onCreateBand?: (name: string) => Promise<number>;
+  genres: Genre[];
+  genreIds: number[];
+  onToggleGenre: (id: number) => void;
+  onCreateGenre?: (title: string) => Promise<number>;
+  release: TrackReleaseSelect | TrackReleaseFixed;
+  mediaLabel: string;
+  mediaRequired?: boolean;
+  audio: File | null;
+  onAudioChange: (file: File | null) => void;
+  mediaHint: ReactNode;
+  subtitle: File | null;
+  onSubtitleChange: (file: File | null) => void;
+  subtitleHint: ReactNode;
+  hasExistingSubtitles?: boolean;
+  removeSubtitles?: boolean;
+  onRemoveSubtitlesChange?: (checked: boolean) => void;
+  fileKey?: number;
+}
+
+function TrackFields({
+  idPrefix,
+  title,
+  onTitleChange,
+  onTitleEnter,
+  titleRequired = true,
+  autoFocus,
+  bands,
+  bandId,
+  onBandChange,
+  onCreateBand,
+  genres,
+  genreIds,
+  onToggleGenre,
+  onCreateGenre,
+  release,
+  mediaLabel,
+  mediaRequired,
+  audio,
+  onAudioChange,
+  mediaHint,
+  subtitle,
+  onSubtitleChange,
+  subtitleHint,
+  hasExistingSubtitles,
+  removeSubtitles,
+  onRemoveSubtitlesChange,
+  fileKey,
+}: TrackFieldsProps) {
+  const uid = (part: string) => `${idPrefix}-${part}`;
+  const [bandOpen, setBandOpen] = useState(false);
+  const [bandName, setBandName] = useState('');
+  const [bandBusy, setBandBusy] = useState(false);
+  const [bandError, setBandError] = useState<string | null>(null);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [releaseTitle, setReleaseTitle] = useState('');
+  const [releaseType, setReleaseType] = useState<CollectionType>('ALBUM');
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [releaseError, setReleaseError] = useState<string | null>(null);
+
+  const failureText = (cause: unknown, fallback: string) =>
+    cause instanceof Error ? cause.message : fallback;
+
+  const addBand = async () => {
+    if (!onCreateBand) return;
+    const name = bandName.trim();
+    if (!name || bandBusy) return;
+    setBandBusy(true);
+    setBandError(null);
+    try {
+      const id = await onCreateBand(name);
+      onBandChange(String(id));
+      setBandName('');
+      setBandOpen(false);
+    } catch (cause) {
+      setBandError(failureText(cause, 'Could not create the band.'));
+    } finally {
+      setBandBusy(false);
+    }
+  };
+
+  const addRelease = async () => {
+    if (release.mode !== 'select' || !release.onCreate) return;
+    const nextTitle = releaseTitle.trim();
+    if (!nextTitle || releaseBusy) return;
+    setReleaseBusy(true);
+    setReleaseError(null);
+    try {
+      const id = await release.onCreate(nextTitle, releaseType);
+      release.onChange(String(id));
+      setReleaseTitle('');
+      setReleaseOpen(false);
+    } catch (cause) {
+      setReleaseError(failureText(cause, 'Could not create the release.'));
+    } finally {
+      setReleaseBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <TextField
+        id={uid('title')}
+        label="Title"
+        value={title}
+        onChange={(event) => onTitleChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && onTitleEnter) {
+            event.preventDefault();
+            onTitleEnter();
+          }
+        }}
+        placeholder="So What"
+        maxLength={255}
+        autoFocus={autoFocus}
+        required={titleRequired}
+      />
+
+      <FieldRow>
+        <Field
+          label="Band"
+          htmlFor={uid('band')}
+          action={
+            onCreateBand && (
               <button
                 type="button"
                 className="link-btn"
                 onClick={() => {
-                  setArtistOpen((open) => !open);
-                  setArtistError(null);
+                  setBandOpen((open) => !open);
+                  setBandError(null);
                 }}
               >
-                {artistOpen ? 'Cancel' : '+ New band'}
+                {bandOpen ? 'Cancel' : '+ New band'}
+              </button>
+            )
+          }
+          error={bandError ?? undefined}
+        >
+          <Select
+            id={uid('band')}
+            value={bandId}
+            options={bands.map((band) => ({ value: String(band.id), label: band.name }))}
+            onChange={onBandChange}
+            placeholder={bands.length === 0 ? 'Create a band' : 'Choose a band'}
+          />
+          {onCreateBand && bandOpen && (
+            <div className="quick-create">
+              <input
+                className="input"
+                value={bandName}
+                onChange={(event) => setBandName(event.target.value)}
+                placeholder="New band name"
+                maxLength={40}
+                autoFocus
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    void addBand();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={bandBusy || !bandName.trim()}
+                onClick={() => void addBand()}
+              >
+                {bandBusy ? 'Adding…' : 'Add'}
               </button>
             </div>
-            <Select
-              id="track-artist"
-              value={bandId}
-              options={bands.map((band) => ({ value: String(band.id), label: band.name }))}
-              onChange={setBandId}
-              placeholder={bands.length === 0 ? 'Create a band' : 'Choose a band'}
-            />
-            {artistOpen && (
-              <div className="quick-create">
-                <input
-                  className="input"
-                  value={artistName}
-                  onChange={(event) => setArtistName(event.target.value)}
-                  placeholder="New band name"
-                  maxLength={40}
-                  autoFocus
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      void addArtist();
-                    }
-                  }}
-                />
+          )}
+        </Field>
+
+        {release.mode === 'select' ? (
+          <Field
+            label="Release"
+            htmlFor={uid('release')}
+            action={
+              release.onCreate && (
                 <button
                   type="button"
-                  className="btn btn-quiet"
-                  disabled={artistBusy || !artistName.trim()}
-                  onClick={() => void addArtist()}
+                  className="link-btn"
+                  onClick={() => {
+                    setReleaseOpen((open) => !open);
+                    setReleaseError(null);
+                  }}
                 >
-                  {artistBusy ? 'Adding…' : 'Add'}
+                  {releaseOpen ? 'Cancel' : '+ New release'}
                 </button>
-              </div>
-            )}
-            {artistError && <span className="form-error">{artistError}</span>}
-          </div>
-          <div className="field">
-            <div className="field-head">
-              <label htmlFor="track-album">Release</label>
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => {
-                  setReleaseOpen((open) => !open);
-                  setReleaseError(null);
-                }}
-              >
-                {releaseOpen ? 'Cancel' : '+ New release'}
-              </button>
-            </div>
+              )
+            }
+            error={releaseError ?? undefined}
+            hint={release.onCreate && releaseOpen ? undefined : release.hint}
+          >
             <Select
-              id="track-album"
-              value={collectionId}
-              options={albums.map((album) => ({
-                value: String(album.id),
-                label: `${album.title} · ${collectionTypeLabel[album.collectionType]}`,
-              }))}
-              onChange={setCollectionId}
-              placeholder={albums.length === 0 ? 'Create a release' : 'Choose a release'}
+              id={uid('release')}
+              value={release.value}
+              options={release.options}
+              onChange={release.onChange}
+              placeholder={release.placeholder}
             />
-            {releaseOpen && (
+            {release.onCreate && releaseOpen && (
               <div className="quick-create">
                 <input
                   className="input"
@@ -790,110 +971,73 @@ function TrackForm({
                 </button>
               </div>
             )}
-            {releaseError && <span className="form-error">{releaseError}</span>}
-            {!releaseOpen && (
-              <span className="hint">
-                {albums.length === 0
-                  ? 'Every track needs a release. Create one right here.'
-                  : 'The release can be an album, single/EP or demo album.'}
-              </span>
-            )}
-          </div>
-        </div>
+          </Field>
+        ) : (
+          <Field label="Release" htmlFor={uid('release')} hint={release.hint}>
+            <Select
+              id={uid('release')}
+              value="current"
+              options={[{ value: 'current', label: release.label }]}
+              onChange={() => {}}
+              disabled
+            />
+          </Field>
+        )}
+      </FieldRow>
 
-        <div className="field">
-          <label>Genres</label>
-          <MultiPicker
-            items={genres.map((genre) => ({ id: genre.id, label: genre.title }))}
-            selectedIds={genreIds}
-            onToggle={toggleGenre}
-            placeholder="Search genres…"
-            emptyText="No genres yet — type a title to create the first one."
-            onCreate={onCreateGenre}
-            createNoun="genre"
-            createMaxLength={40}
+      <Field label="Genres">
+        <MultiPicker
+          items={genres.map((genre) => ({ id: genre.id, label: genre.title }))}
+          selectedIds={genreIds}
+          onToggle={onToggleGenre}
+          placeholder="Search genres…"
+          emptyText="No genres yet — type a title to create the first one."
+          onCreate={onCreateGenre}
+          createNoun="genre"
+          createMaxLength={40}
+        />
+      </Field>
+
+      <FieldRow>
+        <Field label={mediaLabel} htmlFor={uid('media')} hint={mediaHint}>
+          <input
+            key={fileKey === undefined ? undefined : `${fileKey}-media`}
+            id={uid('media')}
+            type="file"
+            accept="audio/mpeg,audio/mp4,audio/flac,audio/x-flac,audio/wav,audio/ogg,video/mp4,video/webm,.mp3,.m4a,.flac,.wav,.ogg,.mp4,.webm"
+            className="input-file"
+            onChange={(event) => onAudioChange(event.target.files?.[0] ?? null)}
+            required={mediaRequired}
           />
-        </div>
-
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="track-file">
-              {initial ? 'Replace audio or video (optional)' : 'Audio or video file'}
-            </label>
-            <input
-              id="track-file"
-              type="file"
-              accept="audio/mpeg,audio/mp4,audio/flac,audio/x-flac,audio/wav,audio/ogg,video/mp4,video/webm,.mp3,.m4a,.flac,.wav,.ogg,.mp4,.webm"
-              className="input-file"
-              onChange={(event) => chooseAudio(event.target.files?.[0] ?? null)}
-              required={!initial}
-            />
-            <span className="hint">
-              {audioFile
-                ? `Selected: ${audioFile.name}`
-                : initial
-                  ? initial.trackPathId
-                    ? 'Media is attached. Choose a file only to replace it.'
-                    : 'No media attached yet. Choose a file to add playback.'
-                  : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM.'}
-            </span>
-          </div>
-          <div className="field">
-            <label htmlFor="track-subtitles">Text import — subtitles (.vtt, optional)</label>
-            <input
-              id="track-subtitles"
-              type="file"
-              accept=".vtt,text/vtt"
-              className="input-file"
-              onChange={(event) => {
-                setSubtitleFile(event.target.files?.[0] ?? null);
-                if (event.target.files?.[0]) setRemoveSubtitles(false);
-              }}
-            />
-            <span className="hint">
-              {subtitleFile
-                ? `Selected: ${subtitleFile.name}`
-                : initial?.subtitlePathId
-                  ? 'Text is attached. Choose a .vtt only to replace it.'
-                  : 'Optional WebVTT text file for the player.'}
-            </span>
-            {initial?.subtitlePathId && !subtitleFile && (
+        </Field>
+        <Field
+          label="Text import — subtitles (.vtt, optional)"
+          htmlFor={uid('subtitles')}
+          hint={subtitleHint}
+          footer={
+            hasExistingSubtitles && !subtitle && onRemoveSubtitlesChange ? (
               <label className="check-row form-check">
                 <input
                   type="checkbox"
                   checked={removeSubtitles}
-                  onChange={(event) => setRemoveSubtitles(event.target.checked)}
+                  onChange={(event) => onRemoveSubtitlesChange(event.target.checked)}
                 />
                 <span>Remove existing text</span>
               </label>
-            )}
-          </div>
-        </div>
-
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy
-              ? uploadProgress !== null
-                ? `Uploading… ${Math.round(uploadProgress * 100)}%`
-                : initial
-                  ? 'Saving…'
-                  : 'Uploading…'
-              : initial
-                ? 'Save track'
-                : 'Upload track'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </Modal>
+            ) : undefined
+          }
+        >
+          <input
+            key={fileKey === undefined ? undefined : `${fileKey}-subtitles`}
+            id={uid('subtitles')}
+            type="file"
+            accept=".vtt,text/vtt"
+            className="input-file"
+            onChange={(event) => onSubtitleChange(event.target.files?.[0] ?? null)}
+          />
+        </Field>
+      </FieldRow>
+    </>
   );
 }
 
@@ -906,6 +1050,7 @@ interface ReleaseFormProps {
   onSubmit: (draft: CollectionDraft, id?: number) => Promise<void>;
   ensureRelease: (draft: CollectionDraft, id?: number) => Promise<number>;
   onCreateTrack: (draft: TrackDraft) => Promise<number>;
+  onCreateBand: (name: string) => Promise<number>;
   onCreateGenre: (title: string) => Promise<number>;
 }
 
@@ -918,6 +1063,7 @@ function ReleaseForm({
   onSubmit,
   ensureRelease,
   onCreateTrack,
+  onCreateBand,
   onCreateGenre,
 }: ReleaseFormProps) {
   const [releaseId, setReleaseId] = useState<number | undefined>(initial?.id);
@@ -930,6 +1076,7 @@ function ReleaseForm({
   const [trackBandId, setTrackBandId] = useState(String(bands[0]?.id ?? ''));
   const [trackGenreIds, setTrackGenreIds] = useState<number[]>([]);
   const [trackAudio, setTrackAudio] = useState<File | null>(null);
+  const [trackSubtitle, setTrackSubtitle] = useState<File | null>(null);
   const [trackText, setTrackText] = useState('');
   const [fileKey, setFileKey] = useState(0);
   const [addingTrack, setAddingTrack] = useState(false);
@@ -985,18 +1132,22 @@ function ReleaseForm({
       setTrackError('Choose an audio file to upload.');
       return;
     }
+    if (trackSubtitle && !trackSubtitle.name.toLowerCase().endsWith('.vtt')) {
+      setTrackError('Subtitles must be a .vtt file.');
+      return;
+    }
     setAddingTrack(true);
     setTrackError(null);
     setTrackNotice(null);
     setAddProgress(0);
     try {
-      let subtitleFile: File | null = null;
+      let lyricSubtitle: File | null = null;
       const lyricText = trackText.trim();
       if (lyricText) {
         const duration = hasTimedText(lyricText) ? null : await probeMediaDuration(trackAudio);
         const vtt = buildSubtitleVtt(lyricText, duration);
         if (!vtt) throw new Error('The lyrics text is empty.');
-        subtitleFile = new File([vtt], 'lyrics.vtt', { type: 'text/vtt' });
+        lyricSubtitle = new File([vtt], 'lyrics.vtt', { type: 'text/vtt' });
       }
       const savedId = releaseId ?? (await ensureRelease(draftFor(trackIds), undefined));
       if (!releaseId) setReleaseId(savedId);
@@ -1007,7 +1158,7 @@ function ReleaseForm({
         genreIds: trackGenreIds,
         collectionId: savedId,
         audioFile: trackAudio,
-        subtitleFile,
+        subtitleFile: lyricSubtitle ?? trackSubtitle,
         removeSubtitles: false,
         onProgress: (fraction) => setAddProgress(fraction),
       });
@@ -1015,6 +1166,7 @@ function ReleaseForm({
       setTrackIds(nextIds);
       setTrackTitle('');
       setTrackAudio(null);
+      setTrackSubtitle(null);
       setTrackText('');
       setTrackGenreIds([]);
       setFileKey((key) => key + 1);
@@ -1056,36 +1208,33 @@ function ReleaseForm({
       wide
     >
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="release-title">Title</label>
-            <input
-              id="release-title"
-              className="input"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Kind of Blue"
-              maxLength={40}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="release-type">Type</label>
-            <Select
-              id="release-type"
-              value={collectionType}
-              options={(Object.keys(collectionTypeLabel) as CollectionType[]).map((type) => ({
-                value: type,
-                label: collectionTypeLabel[type],
-              }))}
-              onChange={(next) => setCollectionType(next as CollectionType)}
-            />
-          </div>
-        </div>
+        <FieldRow>
+          <TextField
+            id="release-title"
+            label="Title"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Kind of Blue"
+            maxLength={40}
+            autoFocus
+            required
+          />
+          <SelectField
+            id="release-type"
+            label="Type"
+            value={collectionType}
+            options={(Object.keys(collectionTypeLabel) as CollectionType[]).map((type) => ({
+              value: type,
+              label: collectionTypeLabel[type],
+            }))}
+            onChange={(next) => setCollectionType(next as CollectionType)}
+          />
+        </FieldRow>
 
-        <div className="field">
-          <label>Tracks · {trackIds.length} selected</label>
+        <Field
+          label={`Tracks · ${trackIds.length} selected`}
+          hint="The release takes its band from the attached tracks. Use the section below to upload new tracks without leaving this form."
+        >
           <MultiPicker
             items={trackItems}
             selectedIds={trackIds}
@@ -1093,151 +1242,92 @@ function ReleaseForm({
             placeholder="Search tracks…"
             emptyText="No tracks yet — add one below."
           />
-          <span className="hint">
-            The release takes its band from the attached tracks. Use the section below to upload new
-            tracks without leaving this form.
-          </span>
-        </div>
+        </Field>
 
-        <details className="form-more">
-          <summary>Add a track to this release</summary>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="release-track-title">Track title</label>
-              <input
-                id="release-track-title"
-                className="input"
-                value={trackTitle}
-                onChange={(event) => setTrackTitle(event.target.value)}
-                placeholder="So What"
-                maxLength={255}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    void addTrack();
-                  }
-                }}
-              />
-            </div>
+        <FormMore summary="Add a track to this release">
+          <TrackFields
+            idPrefix="release-track"
+            title={trackTitle}
+            onTitleChange={setTrackTitle}
+            onTitleEnter={() => void addTrack()}
+            titleRequired={false}
+            bands={bands}
+            bandId={trackBandId}
+            onBandChange={setTrackBandId}
+            onCreateBand={onCreateBand}
+            genres={genres}
+            genreIds={trackGenreIds}
+            onToggleGenre={toggleTrackGenre}
+            onCreateGenre={onCreateGenre}
+            release={{
+              mode: 'fixed',
+              label: title.trim() || 'This release',
+              hint: 'New tracks are added to this release.',
+            }}
+            mediaLabel="Audio or video file"
+            audio={trackAudio}
+            onAudioChange={chooseTrackAudio}
+            mediaHint={
+              trackAudio
+                ? `Selected: ${trackAudio.name}`
+                : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM.'
+            }
+            subtitle={trackSubtitle}
+            onSubtitleChange={setTrackSubtitle}
+            subtitleHint={
+              trackSubtitle
+                ? `Selected: ${trackSubtitle.name}`
+                : 'Optional WebVTT text file for the player.'
+            }
+            fileKey={fileKey}
+          />
 
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="release-track-band">Band</label>
-                <Select
-                  id="release-track-band"
-                  value={trackBandId}
-                  options={bands.map((band) => ({ value: String(band.id), label: band.name }))}
-                  onChange={setTrackBandId}
-                  placeholder={bands.length === 0 ? 'Create a band first' : 'Choose a band'}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="release-track-file">Audio or video file</label>
-                <input
-                  key={fileKey}
-                  id="release-track-file"
-                  type="file"
-                  accept="audio/mpeg,audio/mp4,audio/flac,audio/x-flac,audio/wav,audio/ogg,video/mp4,video/webm,.mp3,.m4a,.flac,.wav,.ogg,.mp4,.webm"
-                  className="input-file"
-                  onChange={(event) => chooseTrackAudio(event.target.files?.[0] ?? null)}
-                />
-                <span className="hint">
-                  {trackAudio
-                    ? `Selected: ${trackAudio.name}`
-                    : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM.'}
-                </span>
-              </div>
-            </div>
+          <TextAreaField
+            id="release-track-text"
+            label="Lyrics / subtitles text (optional)"
+            rows={4}
+            value={trackText}
+            onChange={(event) => setTrackText(event.target.value)}
+            placeholder={'Song text, WebVTT or LRC, e.g. [00:12.50] first line'}
+            hint="Plain lines are spread evenly across the uploaded track. WebVTT and LRC keep their own timings."
+          />
 
-            <div className="field">
-              <label htmlFor="release-track-text">Lyrics / subtitles text (optional)</label>
-              <textarea
-                id="release-track-text"
-                className="textarea"
-                rows={4}
-                value={trackText}
-                onChange={(event) => setTrackText(event.target.value)}
-                placeholder={'Song text, WebVTT or LRC, e.g. [00:12.50] first line'}
-              />
-              <span className="hint">
-                Plain lines are spread evenly across the uploaded track. WebVTT and LRC keep their
-                own timings.
-              </span>
-            </div>
+          {trackError && <FormError>{trackError}</FormError>}
+          {trackNotice && <p className="hint">{trackNotice}</p>}
 
-            <div className="field">
-              <label>Genres</label>
-              <MultiPicker
-                items={genres.map((genre) => ({ id: genre.id, label: genre.title }))}
-                selectedIds={trackGenreIds}
-                onToggle={toggleTrackGenre}
-                placeholder="Search genres…"
-                emptyText="No genres yet — type a title to create the first one."
-                onCreate={onCreateGenre}
-                createNoun="genre"
-                createMaxLength={40}
-              />
-            </div>
+          <FormActions
+            type="button"
+            variant="default"
+            label="Add track"
+            busy={addingTrack}
+            busyLabel={
+              addProgress !== null ? `Uploading… ${Math.round(addProgress * 100)}%` : 'Adding…'
+            }
+            onClick={() => void addTrack()}
+          />
+        </FormMore>
 
-            {trackError && (
-              <p className="form-error" role="alert">
-                {trackError}
-              </p>
-            )}
-            {trackNotice && <p className="hint">{trackNotice}</p>}
+        <FormMore summary="Cover & description (optional)">
+          <TextAreaField
+            id="release-description"
+            label="Description"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="What is this record about?"
+            maxLength={255}
+          />
+          <Field label="Cover image">
+            <ImageField value={imageUrl} onChange={setImageUrl} title={title} />
+          </Field>
+        </FormMore>
 
-            <div className="form-actions">
-              <button
-                type="button"
-                className="btn"
-                disabled={addingTrack}
-                onClick={() => void addTrack()}
-              >
-                {addingTrack
-                  ? addProgress !== null
-                    ? `Uploading… ${Math.round(addProgress * 100)}%`
-                    : 'Adding…'
-                  : 'Add track'}
-              </button>
-            </div>
-          </div>
-        </details>
+        {error && <FormError>{error}</FormError>}
 
-        <details className="form-more">
-          <summary>Cover & description (optional)</summary>
-          <div className="form-grid">
-            <div className="field">
-              <label htmlFor="release-description">Description</label>
-              <textarea
-                id="release-description"
-                className="textarea"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                placeholder="What is this record about?"
-                maxLength={255}
-              />
-            </div>
-            <div className="field">
-              <label>Cover image</label>
-              <ImageField value={imageUrl} onChange={setImageUrl} title={title} />
-            </div>
-          </div>
-        </details>
-
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : initial || releaseId ? 'Save release' : 'Create release'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
+        <FormActions
+          label={initial || releaseId ? 'Save release' : 'Create release'}
+          busy={busy}
+          onCancel={onClose}
+        />
       </form>
     </Modal>
   );
@@ -1288,35 +1378,28 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit, onCreateGen
       onClose={onClose}
     >
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="artist-name">Name</label>
-            <input
-              id="artist-name"
-              className="input"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Miles Davis Quintet"
-              maxLength={40}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="artist-geo">Based in</label>
-            <input
-              id="artist-geo"
-              className="input"
-              value={geo}
-              onChange={(event) => setGeo(event.target.value)}
-              placeholder="New York, US"
-              maxLength={40}
-            />
-          </div>
-        </div>
+        <FieldRow>
+          <TextField
+            id="artist-name"
+            label="Name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Miles Davis Quintet"
+            maxLength={40}
+            autoFocus
+            required
+          />
+          <TextField
+            id="artist-geo"
+            label="Based in"
+            value={geo}
+            onChange={(event) => setGeo(event.target.value)}
+            placeholder="New York, US"
+            maxLength={40}
+          />
+        </FieldRow>
 
-        <div className="field">
-          <label>Genres</label>
+        <Field label="Genres">
           <MultiPicker
             items={genres.map((genre) => ({ id: genre.id, label: genre.title }))}
             selectedIds={genreIds}
@@ -1327,10 +1410,9 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit, onCreateGen
             createNoun="genre"
             createMaxLength={40}
           />
-        </div>
+        </Field>
 
-        <div className="field">
-          <label>Members</label>
+        <Field label="Members">
           <MultiPicker
             items={musicians.map((musician) => ({ id: musician.id, label: musician.name }))}
             selectedIds={musicianIds}
@@ -1338,42 +1420,30 @@ function ArtistForm({ initial, genres, musicians, onClose, onSubmit, onCreateGen
             placeholder="Search musicians…"
             emptyText="No musicians yet — add them under Musicians."
           />
-        </div>
+        </Field>
 
-        <div className="field">
-          <label>Image (optional)</label>
+        <Field label="Image (optional)">
           <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" />
-        </div>
+        </Field>
 
-        <details className="form-more">
-          <summary>Description (optional)</summary>
-          <div className="field">
-            <label htmlFor="artist-description">Description</label>
-            <textarea
-              id="artist-description"
-              className="textarea"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="A line about the band."
-              maxLength={255}
-            />
-          </div>
-        </details>
+        <FormMore summary="Description (optional)">
+          <TextAreaField
+            id="artist-description"
+            label="Description"
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="A line about the band."
+            maxLength={255}
+          />
+        </FormMore>
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <FormError>{error}</FormError>}
 
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : initial ? 'Save band' : 'Add band'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
+        <FormActions
+          label={initial ? 'Save band' : 'Add band'}
+          busy={busy}
+          onCancel={onClose}
+        />
       </form>
     </Modal>
   );
@@ -1414,46 +1484,33 @@ function GenreForm({ initial, onClose, onSubmit }: GenreFormProps) {
       onClose={onClose}
     >
       <form className="form-grid" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="genre-title">Title</label>
-          <input
-            id="genre-title"
-            className="input"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Progressive Metal"
-            maxLength={40}
-            autoFocus
-            required
-          />
-        </div>
+        <TextField
+          id="genre-title"
+          label="Title"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Progressive Metal"
+          maxLength={40}
+          autoFocus
+          required
+        />
 
-        <div className="field">
-          <label htmlFor="genre-description">Description</label>
-          <textarea
-            id="genre-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="A line about the genre."
-            maxLength={255}
-          />
-        </div>
+        <TextAreaField
+          id="genre-description"
+          label="Description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="A line about the genre."
+          maxLength={255}
+        />
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <FormError>{error}</FormError>}
 
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : initial ? 'Save genre' : 'Add genre'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
+        <FormActions
+          label={initial ? 'Save genre' : 'Add genre'}
+          busy={busy}
+          onCancel={onClose}
+        />
       </form>
     </Modal>
   );
@@ -1495,51 +1552,37 @@ function MusicianForm({ initial, onClose, onSubmit }: MusicianFormProps) {
       onClose={onClose}
     >
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="musician-name">Name</label>
-            <input
-              id="musician-name"
-              className="input"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Mikael Åkerfeldt"
-              maxLength={50}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="musician-birth">Born</label>
-            <input
-              id="musician-birth"
-              type="date"
-              className="input"
-              value={birthDate}
-              onChange={(event) => setBirthDate(event.target.value)}
-            />
-          </div>
-        </div>
+        <FieldRow>
+          <TextField
+            id="musician-name"
+            label="Name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Mikael Åkerfeldt"
+            maxLength={50}
+            autoFocus
+            required
+          />
+          <TextField
+            id="musician-birth"
+            type="date"
+            label="Born"
+            value={birthDate}
+            onChange={(event) => setBirthDate(event.target.value)}
+          />
+        </FieldRow>
 
-        <div className="field">
-          <label>Image</label>
+        <Field label="Image">
           <ImageField value={imageUrl} onChange={setImageUrl} title={name} shape="round" />
-        </div>
+        </Field>
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <FormError>{error}</FormError>}
 
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : initial ? 'Save musician' : 'Add musician'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
+        <FormActions
+          label={initial ? 'Save musician' : 'Add musician'}
+          busy={busy}
+          onCancel={onClose}
+        />
       </form>
     </Modal>
   );

@@ -2,10 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, type UserDraft } from '../api';
 import { useAuth } from '../auth';
 import { Cover } from '../components/Cover';
+import { FieldRow, FormActions, FormError, SelectField, TextField } from '../components/Form';
 import { IconPencil, IconSearch } from '../components/Icons';
 import { Modal } from '../components/Modal';
 import { PageHead } from '../components/PageHead';
-import { Select } from '../components/Select';
 import { formatDate } from '../lib/format';
 import type { Role, User } from '../types';
 
@@ -193,55 +193,36 @@ function UserForm({ user, onClose, onSubmit }: UserFormProps) {
   return (
     <Modal eyebrow="Edit account" title={user.username} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="user-username">Username</label>
-            <input
-              id="user-username"
-              className="input"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="user-email">Email</label>
-            <input
-              id="user-email"
-              type="email"
-              className="input"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-          </div>
-        </div>
-
-        <div className="field">
-          <label htmlFor="user-role">Role</label>
-          <Select
-            id="user-role"
-            value={role}
-            options={roleOptions.map((option) => ({ value: option, label: option }))}
-            onChange={(next) => setRole(next as Role)}
+        <FieldRow>
+          <TextField
+            id="user-username"
+            label="Username"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            required
           />
-          <span className="hint">{roleHint[role]}</span>
-        </div>
+          <TextField
+            id="user-email"
+            type="email"
+            label="Email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+        </FieldRow>
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        <SelectField
+          id="user-role"
+          label="Role"
+          value={role}
+          options={roleOptions.map((option) => ({ value: option, label: option }))}
+          onChange={(next) => setRole(next as Role)}
+          hint={roleHint[role]}
+        />
 
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save account'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
+        {error && <FormError>{error}</FormError>}
+
+        <FormActions label="Save account" busy={busy} onCancel={onClose} />
       </form>
     </Modal>
   );

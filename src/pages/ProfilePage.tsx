@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { AppearanceSettings } from '../appearance';
 import { Cover } from '../components/Cover';
+import { Field, FieldRow, FormActions, FormError, TextField } from '../components/Form';
 import { IconCheck, IconLogout } from '../components/Icons';
 import { ImageField } from '../components/ImageField';
 import { PageHead } from '../components/PageHead';
@@ -138,75 +139,57 @@ export function ProfilePage() {
           <h2 className="card-title">Account details</h2>
 
           <form className="form-grid" onSubmit={submit}>
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="profile-username">Username</label>
-                <input
-                  id="profile-username"
-                  className="input"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  autoComplete="username"
-                  minLength={3}
-                  maxLength={50}
-                  required
-                />
-              </div>
+            <FieldRow>
+              <TextField
+                id="profile-username"
+                label="Username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                autoComplete="username"
+                minLength={3}
+                maxLength={50}
+                required
+              />
+              <TextField
+                id="profile-email"
+                type="email"
+                label="Email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                autoComplete="email"
+                required
+              />
+            </FieldRow>
 
-              <div className="field">
-                <label htmlFor="profile-email">Email</label>
-                <input
-                  id="profile-email"
-                  type="email"
-                  className="input"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  autoComplete="email"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="field">
-              <label>Avatar</label>
+            <Field label="Avatar">
               <ImageField
                 value={avatarUrl}
                 onChange={setAvatarUrl}
                 title={user.username}
                 shape="round"
               />
-            </div>
+            </Field>
 
-            <div className="field">
-              <label htmlFor="profile-password">New password</label>
-              <input
-                id="profile-password"
-                type="password"
-                className="input"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Leave empty to keep the current one"
-                autoComplete="new-password"
-                minLength={8}
-              />
-            </div>
+            <TextField
+              id="profile-password"
+              type="password"
+              label="New password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Leave empty to keep the current one"
+              autoComplete="new-password"
+              minLength={8}
+            />
 
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
+            {error && <FormError>{error}</FormError>}
 
-            <div className="form-actions">
-              <button className="btn btn-primary" disabled={saving}>
-                {saving ? 'Saving…' : 'Save changes'}
-              </button>
+            <FormActions label="Save changes" busy={saving}>
               {saved && (
                 <span className="saved-note">
                   <IconCheck size={14} /> Saved
                 </span>
               )}
-            </div>
+            </FormActions>
           </form>
         </section>
       </div>

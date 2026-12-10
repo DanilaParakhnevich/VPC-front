@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { PlaylistDraft } from '../api';
+import { Field, FormActions, FormError, TextAreaField, TextField } from './Form';
 import { ImageField } from './ImageField';
 import { Modal } from './Modal';
 
@@ -34,51 +35,33 @@ export function PlaylistForm({ title, eyebrow, submitLabel, initial, onClose, on
   return (
     <Modal title={title} eyebrow={eyebrow} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="playlist-name">Name</label>
-          <input
-            id="playlist-name"
-            className="input"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Rainy Sunday"
-            maxLength={80}
-            autoFocus
-            required
-          />
-        </div>
+        <TextField
+          id="playlist-name"
+          label="Name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Rainy Sunday"
+          maxLength={80}
+          autoFocus
+          required
+        />
 
-        <div className="field">
-          <label>Cover</label>
+        <Field label="Cover">
           <ImageField value={imageUrl} onChange={setImageUrl} title={name} />
-        </div>
+        </Field>
 
-        <div className="field">
-          <label htmlFor="playlist-description">Description</label>
-          <textarea
-            id="playlist-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="What this set is for."
-            maxLength={200}
-          />
-        </div>
+        <TextAreaField
+          id="playlist-description"
+          label="Description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="What this set is for."
+          maxLength={200}
+        />
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <FormError>{error}</FormError>}
 
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : submitLabel}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
+        <FormActions label={submitLabel} busy={busy} onCancel={onClose} />
       </form>
     </Modal>
   );

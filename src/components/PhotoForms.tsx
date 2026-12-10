@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import type { PhotoAlbum, Photo } from '../types';
 import { localTimestamp, toDateTimeLocal } from '../lib/images';
+import { Field, FieldRow, FormActions, FormError, SelectField, TextAreaField, TextField } from './Form';
 import { ImageField } from './ImageField';
 import { Modal } from './Modal';
-import { Select } from './Select';
 
 interface AlbumFormProps {
   initial?: PhotoAlbum;
@@ -33,47 +33,34 @@ export function AlbumForm({ initial, onClose, onSubmit }: AlbumFormProps) {
   return (
     <Modal title={initial ? 'Edit album' : 'New album'} eyebrow={initial ? 'Album' : 'Photo library'} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="album-title">Title</label>
-          <input
-            id="album-title"
-            className="input"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Trip to Italy"
-            maxLength={120}
-            autoFocus
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="album-description">Description</label>
-          <textarea
-            id="album-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="2024, Rome and Florence"
-            maxLength={300}
-          />
-        </div>
-        <div className="field">
-          <label>Cover</label>
+        <TextField
+          id="album-title"
+          label="Title"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Trip to Italy"
+          maxLength={120}
+          autoFocus
+          required
+        />
+        <TextAreaField
+          id="album-description"
+          label="Description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="2024, Rome and Florence"
+          maxLength={300}
+        />
+        <Field label="Cover">
           <ImageField value={coverUrl} onChange={setCoverUrl} title={title || 'Album'} />
-        </div>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : initial ? 'Save changes' : 'Create album'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-        </div>
+        </Field>
+        {error && <FormError>{error}</FormError>}
+        <FormActions
+          label={initial ? 'Save changes' : 'Create album'}
+          busy={busy}
+          onCancel={onClose}
+          cancelDisabled={busy}
+        />
       </form>
     </Modal>
   );
@@ -124,57 +111,40 @@ export function PhotoForm({ photo, albums, onClose, onSubmit }: PhotoFormProps) 
   return (
     <Modal title="Edit photo" eyebrow="Details" onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="photo-title">Title</label>
-          <input
-            id="photo-title"
-            className="input"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            maxLength={140}
-            autoFocus
-            required
+        <TextField
+          id="photo-title"
+          label="Title"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          maxLength={140}
+          autoFocus
+          required
+        />
+        <TextAreaField
+          id="photo-description"
+          label="Description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          maxLength={400}
+        />
+        <FieldRow>
+          <SelectField
+            id="photo-album"
+            label="Album"
+            value={albumId}
+            options={options}
+            onChange={setAlbumId}
           />
-        </div>
-        <div className="field">
-          <label htmlFor="photo-description">Description</label>
-          <textarea
-            id="photo-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            maxLength={400}
+          <TextField
+            id="photo-taken"
+            type="datetime-local"
+            label="Taken at"
+            value={takenAt}
+            onChange={(event) => setTakenAt(event.target.value)}
           />
-        </div>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="photo-album">Album</label>
-            <Select id="photo-album" value={albumId} options={options} onChange={setAlbumId} />
-          </div>
-          <div className="field">
-            <label htmlFor="photo-taken">Taken at</label>
-            <input
-              id="photo-taken"
-              className="input"
-              type="datetime-local"
-              value={takenAt}
-              onChange={(event) => setTakenAt(event.target.value)}
-            />
-          </div>
-        </div>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save changes'}
-          </button>
-          <button type="button" className="btn btn-quiet" onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-        </div>
+        </FieldRow>
+        {error && <FormError>{error}</FormError>}
+        <FormActions label="Save changes" busy={busy} onCancel={onClose} cancelDisabled={busy} />
       </form>
     </Modal>
   );

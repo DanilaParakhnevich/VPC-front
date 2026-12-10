@@ -11,9 +11,9 @@ import {
 import { readFileTags } from '../lib/lyrics';
 import { probeMediaDuration } from '../lib/subtitles';
 import type { Band, Collection, Genre } from '../types';
+import { Field, FieldRow, FormError, SelectField } from './Form';
 import { Modal } from './Modal';
 import { MultiPicker } from './MultiPicker';
-import { Select } from './Select';
 
 type RowState = 'queued' | 'running' | 'transcribing' | 'done' | 'error';
 
@@ -457,33 +457,28 @@ export function BulkUploadModal({ token, bands, genres, albums, onClose, onFinis
       wide
     >
       <div className="form-grid">
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="bulk-band">Band for this batch</label>
-            <Select
-              id="bulk-band"
-              value={bandId}
-              options={bands.map((band) => ({ value: String(band.id), label: band.name }))}
-              onChange={setBandId}
-              placeholder={bands.length ? 'Choose a band' : 'Create a band first'}
-              disabled={running || !bands.length}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="bulk-release">Release for this batch</label>
-            <Select
-              id="bulk-release"
-              value={collectionId}
-              options={albums.map((album) => ({ value: String(album.id), label: album.title }))}
-              onChange={setCollectionId}
-              placeholder={albums.length ? 'Choose a release' : 'Create a release first'}
-              disabled={running || !albums.length}
-            />
-          </div>
-        </div>
+        <FieldRow>
+          <SelectField
+            id="bulk-band"
+            label="Band for this batch"
+            value={bandId}
+            options={bands.map((band) => ({ value: String(band.id), label: band.name }))}
+            onChange={setBandId}
+            placeholder={bands.length ? 'Choose a band' : 'Create a band first'}
+            disabled={running || !bands.length}
+          />
+          <SelectField
+            id="bulk-release"
+            label="Release for this batch"
+            value={collectionId}
+            options={albums.map((album) => ({ value: String(album.id), label: album.title }))}
+            onChange={setCollectionId}
+            placeholder={albums.length ? 'Choose a release' : 'Create a release first'}
+            disabled={running || !albums.length}
+          />
+        </FieldRow>
 
-        <div className="field">
-          <label>Genres</label>
+        <Field label="Genres">
           <MultiPicker
             items={genres.map((genre) => ({ id: genre.id, label: genre.title }))}
             selectedIds={genreIds}
@@ -491,7 +486,7 @@ export function BulkUploadModal({ token, bands, genres, albums, onClose, onFinis
             placeholder="Search genres…"
             emptyText="No genres yet — add them in the Genres tab."
           />
-        </div>
+        </Field>
 
         <div
           className={`bulk-drop${over ? ' is-over' : ''}`}
@@ -581,17 +576,15 @@ export function BulkUploadModal({ token, bands, genres, albums, onClose, onFinis
           </>
         )}
 
-        <div className="field">
-          <label htmlFor="bulk-concurrency">Parallel uploads</label>
-          <Select
-            id="bulk-concurrency"
-            value={String(concurrency)}
-            options={CONCURRENCY_OPTIONS}
-            onChange={(next) => setConcurrency(Number(next))}
-            disabled={running}
-          />
-          <span className="hint">4 is a safe default; raise it only on a fast connection.</span>
-        </div>
+        <SelectField
+          id="bulk-concurrency"
+          label="Parallel uploads"
+          value={String(concurrency)}
+          options={CONCURRENCY_OPTIONS}
+          onChange={(next) => setConcurrency(Number(next))}
+          hint="4 is a safe default; raise it only on a fast connection."
+          disabled={running}
+        />
 
         <label className="check-row form-check">
           <input
@@ -625,24 +618,18 @@ export function BulkUploadModal({ token, bands, genres, albums, onClose, onFinis
         </label>
 
         {asrEnabled && (
-          <div className="field">
-            <label htmlFor="bulk-asr-language">Spoken language</label>
-            <Select
-              id="bulk-asr-language"
-              value={asrLanguage}
-              options={ASR_LANGUAGE_OPTIONS}
-              onChange={setAsrLanguage}
-              disabled={running}
-            />
-            <span className="hint">Pick the language when auto-detect gets it wrong on short songs.</span>
-          </div>
+          <SelectField
+            id="bulk-asr-language"
+            label="Spoken language"
+            value={asrLanguage}
+            options={ASR_LANGUAGE_OPTIONS}
+            onChange={setAsrLanguage}
+            hint="Pick the language when auto-detect gets it wrong on short songs."
+            disabled={running}
+          />
         )}
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+        {error && <FormError>{error}</FormError>}
 
         <div className="form-actions">
           {running ? (

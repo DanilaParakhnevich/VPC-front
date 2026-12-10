@@ -7,27 +7,14 @@ import type {
   VoiceoverDraft,
 } from '../api';
 import type { Episode, Movie, Season, Series } from '../types';
+import { Field, FieldRow, FormActions, FormError, SelectField, TextAreaField, TextField } from './Form';
 import { ImageField } from './ImageField';
 import { Modal } from './Modal';
-import { Select } from './Select';
 
 interface FormShellProps {
   title: string;
   eyebrow?: string;
   onClose: () => void;
-}
-
-function FormActions({ busy, label, onClose }: { busy: boolean; label: string; onClose: () => void }) {
-  return (
-    <div className="form-actions">
-      <button className="btn btn-primary" disabled={busy}>
-        {busy ? 'Saving…' : label}
-      </button>
-      <button type="button" className="btn btn-quiet" onClick={onClose} disabled={busy}>
-        Cancel
-      </button>
-    </div>
-  );
 }
 
 function ProgressLine({ progress }: { progress: number | null }) {
@@ -84,63 +71,59 @@ export function MovieForm({ title, eyebrow, initial, onSubmit, onClose }: MovieF
   return (
     <Modal title={title} eyebrow={eyebrow} onClose={progress === null ? onClose : () => undefined}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="movie-title">Title</label>
-            <input
-              id="movie-title"
-              className="input"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Interstellar"
-              maxLength={120}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="movie-year">Release year</label>
-            <input
-              id="movie-year"
-              className="input"
-              type="number"
-              min={1880}
-              max={2100}
-              value={year}
-              onChange={(event) => setYear(event.target.value)}
-              placeholder="2014"
-            />
-          </div>
-        </div>
-
-        <div className="field">
-          <label htmlFor="movie-description">Description</label>
-          <textarea
-            id="movie-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="What this film is about."
-            maxLength={600}
+        <FieldRow>
+          <TextField
+            id="movie-title"
+            label="Title"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Interstellar"
+            maxLength={120}
+            autoFocus
+            required
           />
-        </div>
+          <TextField
+            id="movie-year"
+            type="number"
+            label="Release year"
+            min={1880}
+            max={2100}
+            value={year}
+            onChange={(event) => setYear(event.target.value)}
+            placeholder="2014"
+          />
+        </FieldRow>
 
-        <div className="form-row">
-          <div className="field">
-            <label>Poster</label>
+        <TextAreaField
+          id="movie-description"
+          label="Description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="What this film is about."
+          maxLength={600}
+        />
+
+        <FieldRow>
+          <Field label="Poster">
             <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Poster'} />
-          </div>
-          <div className="field">
-            <label>Backdrop</label>
+          </Field>
+          <Field label="Backdrop">
             <ImageField value={backdropUrl} onChange={setBackdropUrl} title={name || 'Backdrop'} />
-          </div>
-        </div>
+          </Field>
+        </FieldRow>
 
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="movie-video">
-              {initial?.videoKey ? 'Replace video (optional)' : 'Video file'}
-            </label>
+        <FieldRow>
+          <Field
+            label={initial?.videoKey ? 'Replace video (optional)' : 'Video file'}
+            htmlFor="movie-video"
+            hint={
+              videoFile
+                ? `Selected: ${videoFile.name}`
+                : initial?.videoKey
+                  ? 'A video is attached. Choose a file only to replace it.'
+                  : 'Optional now — you can upload it later from the film page.'
+            }
+          >
             <input
               id="movie-video"
               type="file"
@@ -148,16 +131,18 @@ export function MovieForm({ title, eyebrow, initial, onSubmit, onClose }: MovieF
               className="input-file"
               onChange={(event) => setVideoFile(event.target.files?.[0] ?? null)}
             />
-            <span className="hint">
-              {videoFile
-                ? `Selected: ${videoFile.name}`
-                : initial?.videoKey
-                  ? 'A video is attached. Choose a file only to replace it.'
-                  : 'Optional now — you can upload it later from the film page.'}
-            </span>
-          </div>
-          <div className="field">
-            <label htmlFor="movie-subtitles">Subtitles (.vtt, LRC or plain text)</label>
+          </Field>
+          <Field
+            label="Subtitles (.vtt, LRC or plain text)"
+            htmlFor="movie-subtitles"
+            hint={
+              subtitleFile
+                ? `Selected: ${subtitleFile.name}`
+                : initial?.subtitleKey
+                  ? 'Subtitles are attached. Choose a file only to replace them.'
+                  : 'Optional.'
+            }
+          >
             <input
               id="movie-subtitles"
               type="file"
@@ -165,23 +150,17 @@ export function MovieForm({ title, eyebrow, initial, onSubmit, onClose }: MovieF
               className="input-file"
               onChange={(event) => setSubtitleFile(event.target.files?.[0] ?? null)}
             />
-            <span className="hint">
-              {subtitleFile
-                ? `Selected: ${subtitleFile.name}`
-                : initial?.subtitleKey
-                  ? 'Subtitles are attached. Choose a file only to replace them.'
-                  : 'Optional.'}
-            </span>
-          </div>
-        </div>
+          </Field>
+        </FieldRow>
 
         <ProgressLine progress={progress} />
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <FormActions busy={progress !== null} label={initial ? 'Save changes' : 'Create film'} onClose={onClose} />
+        {error && <FormError>{error}</FormError>}
+        <FormActions
+          busy={progress !== null}
+          label={initial ? 'Save changes' : 'Create film'}
+          onCancel={onClose}
+          cancelDisabled={progress !== null}
+        />
       </form>
     </Modal>
   );
@@ -224,78 +203,65 @@ export function SeriesForm({ title, eyebrow, initial, onSubmit, onClose }: Serie
   return (
     <Modal title={title} eyebrow={eyebrow} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="field">
-          <label htmlFor="series-title">Title</label>
-          <input
-            id="series-title"
-            className="input"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Dark"
-            maxLength={120}
-            autoFocus
-            required
+        <TextField
+          id="series-title"
+          label="Title"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Dark"
+          maxLength={120}
+          autoFocus
+          required
+        />
+
+        <FieldRow>
+          <TextField
+            id="series-start"
+            type="number"
+            label="Start year"
+            min={1880}
+            max={2100}
+            value={startYear}
+            onChange={(event) => setStartYear(event.target.value)}
+            placeholder="2017"
           />
-        </div>
-
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="series-start">Start year</label>
-            <input
-              id="series-start"
-              className="input"
-              type="number"
-              min={1880}
-              max={2100}
-              value={startYear}
-              onChange={(event) => setStartYear(event.target.value)}
-              placeholder="2017"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="series-end">End year</label>
-            <input
-              id="series-end"
-              className="input"
-              type="number"
-              min={1880}
-              max={2100}
-              value={endYear}
-              onChange={(event) => setEndYear(event.target.value)}
-              placeholder="2020"
-            />
-          </div>
-        </div>
-
-        <div className="field">
-          <label htmlFor="series-description">Description</label>
-          <textarea
-            id="series-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            placeholder="What this series is about."
-            maxLength={600}
+          <TextField
+            id="series-end"
+            type="number"
+            label="End year"
+            min={1880}
+            max={2100}
+            value={endYear}
+            onChange={(event) => setEndYear(event.target.value)}
+            placeholder="2020"
           />
-        </div>
+        </FieldRow>
 
-        <div className="form-row">
-          <div className="field">
-            <label>Poster</label>
+        <TextAreaField
+          id="series-description"
+          label="Description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          placeholder="What this series is about."
+          maxLength={600}
+        />
+
+        <FieldRow>
+          <Field label="Poster">
             <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Poster'} />
-          </div>
-          <div className="field">
-            <label>Backdrop</label>
+          </Field>
+          <Field label="Backdrop">
             <ImageField value={backdropUrl} onChange={setBackdropUrl} title={name || 'Backdrop'} />
-          </div>
-        </div>
+          </Field>
+        </FieldRow>
 
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <FormActions busy={busy} label={initial ? 'Save changes' : 'Create series'} onClose={onClose} />
+        {error && <FormError>{error}</FormError>}
+        <FormActions
+          busy={busy}
+          label={initial ? 'Save changes' : 'Create series'}
+          onCancel={onClose}
+          cancelDisabled={busy}
+        />
       </form>
     </Modal>
   );
@@ -330,42 +296,36 @@ export function SeasonForm({ title, eyebrow, initial, onSubmit, onClose }: Seaso
   return (
     <Modal title={title} eyebrow={eyebrow} onClose={onClose}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="season-number">Season number</label>
-            <input
-              id="season-number"
-              className="input"
-              type="number"
-              min={1}
-              value={number}
-              onChange={(event) => setNumber(event.target.value)}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="season-title">Title (optional)</label>
-            <input
-              id="season-title"
-              className="input"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Season 1"
-              maxLength={120}
-            />
-          </div>
-        </div>
-        <div className="field">
-          <label>Poster (optional)</label>
+        <FieldRow>
+          <TextField
+            id="season-number"
+            type="number"
+            label="Season number"
+            min={1}
+            value={number}
+            onChange={(event) => setNumber(event.target.value)}
+            autoFocus
+            required
+          />
+          <TextField
+            id="season-title"
+            label="Title (optional)"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Season 1"
+            maxLength={120}
+          />
+        </FieldRow>
+        <Field label="Poster (optional)">
           <ImageField value={posterUrl} onChange={setPosterUrl} title={name || 'Season'} />
-        </div>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <FormActions busy={busy} label={initial ? 'Save changes' : 'Create season'} onClose={onClose} />
+        </Field>
+        {error && <FormError>{error}</FormError>}
+        <FormActions
+          busy={busy}
+          label={initial ? 'Save changes' : 'Create season'}
+          onCancel={onClose}
+          cancelDisabled={busy}
+        />
       </form>
     </Modal>
   );
@@ -431,62 +391,58 @@ export function EpisodeForm({
   return (
     <Modal title={title} eyebrow={eyebrow} onClose={progress === null ? onClose : () => undefined} wide>
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="episode-season">Season</label>
-            <Select
-              id="episode-season"
-              value={seasonId}
-              options={options}
-              onChange={setSeasonId}
-              placeholder="Pick a season"
-              disabled={Boolean(initial)}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="episode-number">Episode number</label>
-            <input
-              id="episode-number"
-              className="input"
-              type="number"
-              min={1}
-              value={number}
-              onChange={(event) => setNumber(event.target.value)}
-              required
-            />
-          </div>
-        </div>
-
-        <div className="field">
-          <label htmlFor="episode-title">Title</label>
-          <input
-            id="episode-title"
-            className="input"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Secrets"
-            maxLength={140}
-            autoFocus
+        <FieldRow>
+          <SelectField
+            id="episode-season"
+            label="Season"
+            value={seasonId}
+            options={options}
+            onChange={setSeasonId}
+            placeholder="Pick a season"
+            disabled={Boolean(initial)}
+          />
+          <TextField
+            id="episode-number"
+            type="number"
+            label="Episode number"
+            min={1}
+            value={number}
+            onChange={(event) => setNumber(event.target.value)}
             required
           />
-        </div>
+        </FieldRow>
 
-        <div className="field">
-          <label htmlFor="episode-description">Description</label>
-          <textarea
-            id="episode-description"
-            className="textarea"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            maxLength={600}
-          />
-        </div>
+        <TextField
+          id="episode-title"
+          label="Title"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Secrets"
+          maxLength={140}
+          autoFocus
+          required
+        />
 
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="episode-video">
-              {initial?.videoKey ? 'Replace video (optional)' : 'Video file'}
-            </label>
+        <TextAreaField
+          id="episode-description"
+          label="Description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          maxLength={600}
+        />
+
+        <FieldRow>
+          <Field
+            label={initial?.videoKey ? 'Replace video (optional)' : 'Video file'}
+            htmlFor="episode-video"
+            hint={
+              videoFile
+                ? `Selected: ${videoFile.name}`
+                : initial?.videoKey
+                  ? 'A video is attached. Choose a file only to replace it.'
+                  : 'Optional now — you can upload it later from the series page.'
+            }
+          >
             <input
               id="episode-video"
               type="file"
@@ -494,16 +450,18 @@ export function EpisodeForm({
               className="input-file"
               onChange={(event) => setVideoFile(event.target.files?.[0] ?? null)}
             />
-            <span className="hint">
-              {videoFile
-                ? `Selected: ${videoFile.name}`
-                : initial?.videoKey
-                  ? 'A video is attached. Choose a file only to replace it.'
-                  : 'Optional now — you can upload it later from the series page.'}
-            </span>
-          </div>
-          <div className="field">
-            <label htmlFor="episode-subtitles">Subtitles (.vtt, LRC or plain text)</label>
+          </Field>
+          <Field
+            label="Subtitles (.vtt, LRC or plain text)"
+            htmlFor="episode-subtitles"
+            hint={
+              subtitleFile
+                ? `Selected: ${subtitleFile.name}`
+                : initial?.subtitleKey
+                  ? 'Subtitles are attached. Choose a file only to replace them.'
+                  : 'Optional.'
+            }
+          >
             <input
               id="episode-subtitles"
               type="file"
@@ -511,23 +469,17 @@ export function EpisodeForm({
               className="input-file"
               onChange={(event) => setSubtitleFile(event.target.files?.[0] ?? null)}
             />
-            <span className="hint">
-              {subtitleFile
-                ? `Selected: ${subtitleFile.name}`
-                : initial?.subtitleKey
-                  ? 'Subtitles are attached. Choose a file only to replace them.'
-                  : 'Optional.'}
-            </span>
-          </div>
-        </div>
+          </Field>
+        </FieldRow>
 
         <ProgressLine progress={progress} />
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <FormActions busy={progress !== null} label={initial ? 'Save changes' : 'Create episode'} onClose={onClose} />
+        {error && <FormError>{error}</FormError>}
+        <FormActions
+          busy={progress !== null}
+          label={initial ? 'Save changes' : 'Create episode'}
+          onCancel={onClose}
+          cancelDisabled={progress !== null}
+        />
       </form>
     </Modal>
   );
@@ -571,35 +523,36 @@ export function VoiceoverForm({ title, eyebrow, movieId, episodeId, onSubmit, on
   return (
     <Modal title={title} eyebrow={eyebrow} onClose={progress === null ? onClose : () => undefined}>
       <form className="form-grid" onSubmit={submit}>
-        <div className="form-row">
-          <div className="field">
-            <label htmlFor="voiceover-name">Name</label>
-            <input
-              id="voiceover-name"
-              className="input"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Original · Russian dub"
-              maxLength={120}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="voiceover-language">Language</label>
-            <input
-              id="voiceover-language"
-              className="input"
-              value={language}
-              onChange={(event) => setLanguage(event.target.value)}
-              placeholder="ru"
-              maxLength={20}
-            />
-          </div>
-        </div>
+        <FieldRow>
+          <TextField
+            id="voiceover-name"
+            label="Name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Original · Russian dub"
+            maxLength={120}
+            autoFocus
+            required
+          />
+          <TextField
+            id="voiceover-language"
+            label="Language"
+            value={language}
+            onChange={(event) => setLanguage(event.target.value)}
+            placeholder="ru"
+            maxLength={20}
+          />
+        </FieldRow>
 
-        <div className="field">
-          <label htmlFor="voiceover-file">Full video or audio track</label>
+        <Field
+          label="Full video or audio track"
+          htmlFor="voiceover-file"
+          hint={
+            file
+              ? `Selected: ${file.name}`
+              : 'Video replaces the picture; audio plays over the original stream.'
+          }
+        >
           <input
             id="voiceover-file"
             type="file"
@@ -608,13 +561,9 @@ export function VoiceoverForm({ title, eyebrow, movieId, episodeId, onSubmit, on
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             required
           />
-          <span className="hint">
-            {file ? `Selected: ${file.name}` : 'Video replaces the picture; audio plays over the original stream.'}
-          </span>
-        </div>
+        </Field>
 
-        <div className="field">
-          <label htmlFor="voiceover-subtitles">Subtitles (.vtt, LRC or plain text — optional)</label>
+        <Field label="Subtitles (.vtt, LRC or plain text — optional)" htmlFor="voiceover-subtitles">
           <input
             id="voiceover-subtitles"
             type="file"
@@ -622,15 +571,16 @@ export function VoiceoverForm({ title, eyebrow, movieId, episodeId, onSubmit, on
             className="input-file"
             onChange={(event) => setSubtitleFile(event.target.files?.[0] ?? null)}
           />
-        </div>
+        </Field>
 
         <ProgressLine progress={progress} />
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <FormActions busy={progress !== null} label="Add voiceover" onClose={onClose} />
+        {error && <FormError>{error}</FormError>}
+        <FormActions
+          busy={progress !== null}
+          label="Add voiceover"
+          onCancel={onClose}
+          cancelDisabled={progress !== null}
+        />
       </form>
     </Modal>
   );
