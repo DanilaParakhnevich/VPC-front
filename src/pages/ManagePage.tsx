@@ -668,7 +668,7 @@ function TrackForm({
                 ? initial.trackPathId
                   ? 'Media is attached. Choose a file only to replace it.'
                   : 'No media attached yet. Choose a file to add playback.'
-                : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM.'
+                : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. WAV is converted to FLAC (lossless) in the background.'
           }
           subtitle={subtitleFile}
           onSubtitleChange={(file) => {
@@ -1270,7 +1270,7 @@ function ReleaseForm({
             mediaHint={
               trackAudio
                 ? `Selected: ${trackAudio.name}`
-                : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM.'
+                : 'MP3, M4A, FLAC, WAV, OGG, MP4 or WebM. WAV is converted to FLAC (lossless) in the background.'
             }
             subtitle={trackSubtitle}
             onSubtitleChange={setTrackSubtitle}

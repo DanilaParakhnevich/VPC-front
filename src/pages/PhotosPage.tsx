@@ -26,7 +26,12 @@ export function PhotosPage() {
   const [deletingPhoto, setDeletingPhoto] = useState<Photo | null>(null);
   const [viewer, setViewer] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [upload, setUpload] = useState<{ total: number; done: number; progress: number } | null>(null);
+  const [upload, setUpload] = useState<{
+    total: number;
+    done: number;
+    progress: number;
+    processing: boolean;
+  } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const sortedPhotos = useMemo(
@@ -114,7 +119,7 @@ export function PhotosPage() {
     if (!token || !files || files.length === 0) return;
     const list = Array.from(files);
     setError(null);
-    setUpload({ total: list.length, done: 0, progress: 0 });
+    setUpload({ total: list.length, done: 0, progress: 0, processing: false });
 
     const failures: string[] = [];
     const created: Photo[] = [];
@@ -126,7 +131,14 @@ export function PhotosPage() {
             total: list.length,
             done: index,
             progress: (index + fraction) / list.length,
+            processing: false,
           });
+        });
+        setUpload({
+          total: list.length,
+          done: index,
+          progress: (index + 1) / list.length,
+          processing: true,
         });
         const stamp = file.lastModified || Date.now();
         const draft: PhotoDraft = {
@@ -140,7 +152,12 @@ export function PhotosPage() {
           takenAt: localTimestamp(new Date(stamp)),
         };
         created.push(await api.createPhoto(token, draft));
-        setUpload({ total: list.length, done: index + 1, progress: (index + 1) / list.length });
+        setUpload({
+          total: list.length,
+          done: index + 1,
+          progress: (index + 1) / list.length,
+          processing: false,
+        });
       } catch (cause) {
         failures.push(`${file.name}: ${cause instanceof Error ? cause.message : 'upload failed'}`);
       }
@@ -189,7 +206,9 @@ export function PhotosPage() {
         <div className="card upload-status" role="status">
           <div className="upload-status-head">
             <span>
-              Uploading {Math.min(upload.done + 1, upload.total)} of {upload.total}…
+              {upload.processing
+                ? `Processing ${Math.min(upload.done + 1, upload.total)} of ${upload.total}…`
+                : `Uploading ${Math.min(upload.done + 1, upload.total)} of ${upload.total}…`}
             </span>
             <em>{Math.round(upload.progress * 100)}%</em>
           </div>

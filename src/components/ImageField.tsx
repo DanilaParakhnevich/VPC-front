@@ -69,13 +69,13 @@ export function ImageField({
           <input
             ref={inputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp"
             onChange={pick}
             hidden
           />
         </div>
         <span className={error ? 'form-error' : 'hint'}>
-          {error ?? 'JPEG, PNG or WebP. Resized and compressed on upload.'}
+          {error ?? 'JPEG, PNG, WebP, GIF or BMP. Resized and compressed by the server after upload.'}
         </span>
       </div>
     </div>

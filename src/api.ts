@@ -37,7 +37,7 @@ const ASR_UPLOAD_TIMEOUT = 10 * 60 * 1000;
 export const UNAUTHORIZED_EVENT = 'vpc:unauthorized';
 
 /** Sizes the backend enforces on upload; see POST /api/media/images/process. */
-export type ImagePreset = 'avatar' | 'cover' | 'poster' | 'backdrop';
+export type ImagePreset = 'avatar' | 'cover' | 'poster' | 'backdrop' | 'thumb' | 'photo';
 
 export class ApiError extends Error {
   status: number;
@@ -800,8 +800,17 @@ function mediaContentType(file: File): string {
 }
 
 function photoContentType(file: File): string {
-  const supported = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  const supported = new Set([
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'image/bmp',
+    'image/x-ms-bmp',
+    'image/x-bmp',
+  ]);
   if (file.type === 'image/jpg') return 'image/jpeg';
+  if (file.type === 'image/x-ms-bmp' || file.type === 'image/x-bmp') return 'image/bmp';
   if (supported.has(file.type)) return file.type;
   const extension = file.name.split('.').pop()?.toLowerCase();
   switch (extension) {
@@ -812,8 +821,12 @@ function photoContentType(file: File): string {
       return 'image/png';
     case 'webp':
       return 'image/webp';
+    case 'gif':
+      return 'image/gif';
+    case 'bmp':
+      return 'image/bmp';
     default:
-      throw new Error('Images must be JPEG, PNG or WebP.');
+      throw new Error('Images must be JPEG, PNG, WebP, GIF or BMP.');
   }
 }
 
@@ -933,6 +946,13 @@ async function uploadPhotoAsset(
   }
   await putToStorage(grant.uploadUrl, file, grant.contentType || contentType, onProgress);
   return { key: grant.key, publicUrl: grant.publicUrl };
+}
+
+export interface TorrentImportResult {
+  videoKey: string;
+  durationSeconds: number | null;
+  contentPath: string;
+  name: string;
 }
 
 // ---------- API ----------
@@ -1064,7 +1084,7 @@ export const api = {
       nextSubtitleKey = await uploadSubtitlesOnly(token, '/api/video/movies', id, subtitleText);
     } else if (removeSubtitles) {
       nextSubtitleKey = null;
-    } else {
+    } else if (!nextVideoKey) {
       return;
     }
 
@@ -1227,7 +1247,7 @@ export const api = {
       nextSubtitleKey = await uploadSubtitlesOnly(token, '/api/video/episodes', id, subtitleText);
     } else if (removeSubtitles) {
       nextSubtitleKey = null;
-    } else {
+    } else if (!nextVideoKey) {
       return;
     }
 
@@ -1403,15 +1423,10 @@ export const api = {
     return Array.isArray(raw) ? raw.map((entry) => toTorrent(entry as Raw)) : [];
   },
 
-  async addMagnet(
-    token: string,
-    options: { magnet: string; savePath?: string; category?: string; paused?: boolean },
-  ): Promise<void> {
+  async addMagnet(token: string, options: { magnet: string; paused?: boolean }): Promise<void> {
     const magnet = options.magnet.trim();
     if (!magnet.startsWith('magnet:')) throw new Error('Enter a valid magnet link.');
     const body: Raw = { magnet };
-    if (options.savePath?.trim()) body.savePath = options.savePath.trim();
-    if (options.category?.trim()) body.category = options.category.trim();
     if (options.paused) body.paused = true;
     await request('/api/downloads', {
       method: 'POST',
@@ -1424,12 +1439,10 @@ export const api = {
   async addTorrentFile(
     token: string,
     file: File,
-    options: { savePath?: string; category?: string; paused?: boolean } = {},
+    options: { paused?: boolean } = {},
   ): Promise<void> {
     const form = new FormData();
     form.append('file', file, file.name);
-    if (options.savePath?.trim()) form.append('savePath', options.savePath.trim());
-    if (options.category?.trim()) form.append('category', options.category.trim());
     if (options.paused) form.append('paused', 'true');
     await request('/api/downloads', {
       method: 'POST',
@@ -1437,6 +1450,27 @@ export const api = {
       form,
       timeoutMs: SLOW_TIMEOUT,
     });
+  },
+
+  /**
+   * Copies a finished torrent into S3 and returns the key to attach with the usual
+   * movie/episode media flow. Can take minutes for large releases.
+   */
+  async importDownload(token: string, hash: string): Promise<TorrentImportResult> {
+    const raw = await request<Raw>(`/api/downloads/${encodeURIComponent(hash)}/import`, {
+      method: 'POST',
+      token,
+      timeoutMs: 15 * 60_000,
+    });
+    const videoKey = text(raw.videoKey);
+    if (!videoKey) throw new Error('The server did not return a video key.');
+    const duration = Number(raw.durationSeconds);
+    return {
+      videoKey,
+      durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : null,
+      contentPath: optionalText(raw.contentPath) ?? '',
+      name: optionalText(raw.name) ?? '',
+    };
   },
 
   async pauseDownload(token: string, hash: string): Promise<void> {

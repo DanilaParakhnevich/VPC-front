@@ -501,7 +501,7 @@ export function BulkUploadModal({ token, bands, genres, albums, onClose, onFinis
           <p className="hint">
             Lyrics are taken from a sidecar <code>.vtt</code>/<code>.lrc</code>/<code>.txt</code> with the same
             name, then from the file tags, then from LRCLIB or ASR when enabled. Title also comes from the
-            tags when present.
+            tags when present. WAV uploads are converted to FLAC (lossless) in the background.
           </p>
           <div className="bulk-drop-actions">
             <button
