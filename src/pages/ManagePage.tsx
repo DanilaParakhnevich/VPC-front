@@ -30,12 +30,19 @@ import { Select, type SelectOption } from '../components/Select';
 import { collectionTypeLabel, collectionTypeShort } from '../lib/collections';
 import { formatDate, formatDuration } from '../lib/format';
 import { buildSubtitleVtt, hasTimedText, probeMediaDuration } from '../lib/subtitles';
+import { autoLyrics } from '../lib/lyrics';
 import { useLibrary } from '../library';
 import type { Band, Collection, CollectionType, Genre, Musician, Track } from '../types';
 
 type Tab = 'tracks' | 'releases' | 'artists' | 'genres' | 'musicians';
 type EntityKind = 'track' | 'release' | 'artist' | 'genre' | 'musician';
 type Editor = { kind: EntityKind; id?: number } | null;
+
+const ASR_LANGUAGE_OPTIONS = [
+  { value: '', label: 'Auto-detect' },
+  { value: 'ru', label: 'Russian' },
+  { value: 'en', label: 'English' },
+];
 
 type DeleteTarget = { kind: EntityKind; id: number; title: string };
 
@@ -557,12 +564,17 @@ function TrackForm({
   onCreateGenre,
   onCreateCollection,
 }: TrackFormProps) {
+  const { token } = useAuth();
   const [title, setTitle] = useState(initial?.title ?? '');
   const [bandId, setBandId] = useState(String(initial?.bandIds[0] ?? bands[0]?.id ?? ''));
   const [genreIds, setGenreIds] = useState<number[]>(initial?.genreIds ?? []);
   const [collectionId, setCollectionId] = useState(String(currentAlbumId ?? albums[0]?.id ?? ''));
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [subtitleFile, setSubtitleFile] = useState<File | null>(null);
+  const [lyricsLookup, setLyricsLookup] = useState(true);
+  const [lyricsAsr, setLyricsAsr] = useState(false);
+  const [lyricsAsrLanguage, setLyricsAsrLanguage] = useState('');
+  const [lyricsStage, setLyricsStage] = useState<string | null>(null);
   const [removeSubtitles, setRemoveSubtitles] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -604,14 +616,30 @@ function TrackForm({
     setError(null);
     setUploadProgress(audioFile ? 0 : null);
     try {
+      let resolvedSubtitle = subtitleFile;
+      if (!subtitleFile && audioFile && !initial?.subtitlePathId) {
+        const bandName = bands.find((band) => String(band.id) === bandId)?.name ?? null;
+        const auto = await autoLyrics({
+          audio: audioFile,
+          artist: bandName,
+          title,
+          online: lyricsLookup,
+          asr: lyricsAsr,
+          asrLanguage: lyricsAsrLanguage,
+          token,
+          onStage: setLyricsStage,
+        });
+        if (auto.warning) throw new Error(`Lyrics: ${auto.warning} Uncheck ASR to upload without text.`);
+        if (auto.vtt) resolvedSubtitle = new File([auto.vtt], 'lyrics.vtt', { type: 'text/vtt' });
+      }
       await onSubmit({
         title,
         bandIds: [Number(bandId)],
         genreIds,
         collectionId: collectionId ? Number(collectionId) : null,
         audioFile,
-        subtitleFile,
-        removeSubtitles: Boolean(initial) && removeSubtitles && !subtitleFile,
+        subtitleFile: resolvedSubtitle,
+        removeSubtitles: Boolean(initial) && removeSubtitles && !resolvedSubtitle,
         onProgress: audioFile ? (fraction) => setUploadProgress(fraction) : undefined,
       });
     } catch (cause) {
@@ -686,6 +714,52 @@ function TrackForm({
           removeSubtitles={removeSubtitles}
           onRemoveSubtitlesChange={setRemoveSubtitles}
         />
+
+        {(!initial || audioFile) && !initial?.subtitlePathId && (
+          <>
+            <label className="check-row form-check">
+              <input
+                type="checkbox"
+                checked={lyricsLookup}
+                disabled={busy}
+                onChange={(event) => setLyricsLookup(event.target.checked)}
+              />
+              <span>
+                Look up missing lyrics online (LRCLIB)
+                <span className="hint">Used only when no .vtt is selected.</span>
+              </span>
+            </label>
+
+            <label className="check-row form-check">
+              <input
+                type="checkbox"
+                checked={lyricsAsr}
+                disabled={busy}
+                onChange={(event) => setLyricsAsr(event.target.checked)}
+              />
+              <span>
+                Transcribe missing lyrics with ASR
+                <span className="hint">
+                  Runs on CPU and can take a few minutes per song. Used when nothing above found text.
+                </span>
+              </span>
+            </label>
+
+            {lyricsAsr && (
+              <SelectField
+                id="track-asr-language"
+                label="Spoken language"
+                value={lyricsAsrLanguage}
+                options={ASR_LANGUAGE_OPTIONS}
+                onChange={setLyricsAsrLanguage}
+                hint="Pick the language when auto-detect gets it wrong on short songs."
+                disabled={busy}
+              />
+            )}
+
+            {lyricsStage && <p className="hint">{lyricsStage}</p>}
+          </>
+        )}
 
         {error && <FormError>{error}</FormError>}
 
@@ -1066,6 +1140,7 @@ function ReleaseForm({
   onCreateBand,
   onCreateGenre,
 }: ReleaseFormProps) {
+  const { token } = useAuth();
   const [releaseId, setReleaseId] = useState<number | undefined>(initial?.id);
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -1078,6 +1153,10 @@ function ReleaseForm({
   const [trackAudio, setTrackAudio] = useState<File | null>(null);
   const [trackSubtitle, setTrackSubtitle] = useState<File | null>(null);
   const [trackText, setTrackText] = useState('');
+  const [lyricsLookup, setLyricsLookup] = useState(true);
+  const [lyricsAsr, setLyricsAsr] = useState(false);
+  const [lyricsAsrLanguage, setLyricsAsrLanguage] = useState('');
+  const [lyricsStage, setLyricsStage] = useState<string | null>(null);
   const [fileKey, setFileKey] = useState(0);
   const [addingTrack, setAddingTrack] = useState(false);
   const [addProgress, setAddProgress] = useState<number | null>(null);
@@ -1141,13 +1220,30 @@ function ReleaseForm({
     setTrackNotice(null);
     setAddProgress(0);
     try {
-      let lyricSubtitle: File | null = null;
+      const bandName = bands.find((band) => String(band.id) === trackBandId)?.name ?? null;
+      let lyricSubtitle: File | null = trackSubtitle;
+      let lyricsWarning: string | null = null;
+      let lyricsMissed = false;
       const lyricText = trackText.trim();
       if (lyricText) {
         const duration = hasTimedText(lyricText) ? null : await probeMediaDuration(trackAudio);
         const vtt = buildSubtitleVtt(lyricText, duration);
         if (!vtt) throw new Error('The lyrics text is empty.');
         lyricSubtitle = new File([vtt], 'lyrics.vtt', { type: 'text/vtt' });
+      } else if (!trackSubtitle) {
+        const auto = await autoLyrics({
+          audio: trackAudio,
+          artist: bandName,
+          title: trackTitle.trim(),
+          online: lyricsLookup,
+          asr: lyricsAsr,
+          asrLanguage: lyricsAsrLanguage,
+          token,
+          onStage: setLyricsStage,
+        });
+        lyricsWarning = auto.warning;
+        lyricsMissed = !auto.vtt && !auto.warning && (lyricsLookup || lyricsAsr);
+        if (auto.vtt) lyricSubtitle = new File([auto.vtt], 'lyrics.vtt', { type: 'text/vtt' });
       }
       const savedId = releaseId ?? (await ensureRelease(draftFor(trackIds), undefined));
       if (!releaseId) setReleaseId(savedId);
@@ -1158,7 +1254,7 @@ function ReleaseForm({
         genreIds: trackGenreIds,
         collectionId: savedId,
         audioFile: trackAudio,
-        subtitleFile: lyricSubtitle ?? trackSubtitle,
+        subtitleFile: lyricSubtitle,
         removeSubtitles: false,
         onProgress: (fraction) => setAddProgress(fraction),
       });
@@ -1170,7 +1266,13 @@ function ReleaseForm({
       setTrackText('');
       setTrackGenreIds([]);
       setFileKey((key) => key + 1);
-      setTrackNotice(`Added “${createdTitle}” to this release.`);
+      setTrackNotice(
+        lyricsWarning
+          ? `Added “${createdTitle}” without lyrics: ${lyricsWarning}`
+          : lyricsMissed
+            ? `Added “${createdTitle}” — lyrics were not found. You can paste them later.`
+            : `Added “${createdTitle}” to this release.`,
+      );
       try {
         await ensureRelease(draftFor(nextIds), savedId);
       } catch {
@@ -1291,6 +1393,50 @@ function ReleaseForm({
             placeholder={'Song text, WebVTT or LRC, e.g. [00:12.50] first line'}
             hint="Plain lines are spread evenly across the uploaded track. WebVTT and LRC keep their own timings."
           />
+
+          <label className="check-row form-check">
+            <input
+              type="checkbox"
+              checked={lyricsLookup}
+              disabled={addingTrack}
+              onChange={(event) => setLyricsLookup(event.target.checked)}
+            />
+            <span>
+              Look up missing lyrics online (LRCLIB)
+              <span className="hint">
+                Used only when no text is pasted and no .vtt is selected.
+              </span>
+            </span>
+          </label>
+
+          <label className="check-row form-check">
+            <input
+              type="checkbox"
+              checked={lyricsAsr}
+              disabled={addingTrack}
+              onChange={(event) => setLyricsAsr(event.target.checked)}
+            />
+            <span>
+              Transcribe missing lyrics with ASR
+              <span className="hint">
+                Runs on CPU and can take a few minutes per song. Used when nothing above found text.
+              </span>
+            </span>
+          </label>
+
+          {lyricsAsr && (
+            <SelectField
+              id="release-track-asr-language"
+              label="Spoken language"
+              value={lyricsAsrLanguage}
+              options={ASR_LANGUAGE_OPTIONS}
+              onChange={setLyricsAsrLanguage}
+              hint="Pick the language when auto-detect gets it wrong on short songs."
+              disabled={addingTrack}
+            />
+          )}
+
+          {lyricsStage && <p className="hint">{lyricsStage}</p>}
 
           {trackError && <FormError>{trackError}</FormError>}
           {trackNotice && <p className="hint">{trackNotice}</p>}

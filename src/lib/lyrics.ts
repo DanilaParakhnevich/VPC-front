@@ -1,4 +1,6 @@
 import { parseBlob, type ILyricsTag } from 'music-metadata';
+import { api } from '../api';
+import { buildSubtitleVtt, probeMediaDuration } from './subtitles';
 
 export interface TagInfo {
   title: string | null;
@@ -142,6 +144,14 @@ function pickBest(records: LrclibRecord[], title: string, artist: string | null,
   return best && best.score > 0 ? best.text : null;
 }
 
+function titleVariants(title: string): string[] {
+  const variants = [title];
+  // "Song (Remastered 2011)" / "Song [Live]" still match the base entry on LRCLIB.
+  const stripped = title.replace(/\s*[([].*?[)\]]/g, '').trim();
+  if (stripped && stripped.toLowerCase() !== title.toLowerCase()) variants.push(stripped);
+  return variants;
+}
+
 /**
  * Best-effort lookup of synced (or plain) lyrics on LRCLIB by artist, title and duration.
  * Returns null on misses, timeouts and network errors — bulk upload must not depend on it.
@@ -157,21 +167,83 @@ export async function lookupOnlineLyrics(query: LyricsLookup): Promise<string | 
   await acquire();
   try {
     if (cache.has(key)) return cache.get(key) ?? null;
-    const params = new URLSearchParams({ track_name: title });
-    if (artist) params.set('artist_name', artist);
-    const response = await fetch(`${LRCLIB_URL}?${params.toString()}`, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(LOOKUP_TIMEOUT),
-    });
-    if (!response.ok) throw new Error(`LRCLIB ${response.status}`);
-    const payload: unknown = await response.json();
-    const found = Array.isArray(payload) ? pickBest(payload as LrclibRecord[], title, artist, duration) : null;
-    cache.set(key, found);
-    return found;
+    for (const variant of titleVariants(title)) {
+      const params = new URLSearchParams({ track_name: variant });
+      if (artist) params.set('artist_name', artist);
+      const response = await fetch(`${LRCLIB_URL}?${params.toString()}`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(LOOKUP_TIMEOUT),
+      });
+      if (!response.ok) throw new Error(`LRCLIB ${response.status}`);
+      const payload: unknown = await response.json();
+      const found = Array.isArray(payload)
+        ? pickBest(payload as LrclibRecord[], variant, artist, duration)
+        : null;
+      if (found) {
+        cache.set(key, found);
+        return found;
+      }
+    }
+    cache.set(key, null);
+    return null;
   } catch {
     cache.set(key, null);
     return null;
   } finally {
     release();
+  }
+}
+
+export interface AutoLyricsOptions {
+  audio: File;
+  artist: string | null;
+  title: string;
+  durationSeconds?: number | null;
+  online: boolean;
+  asr: boolean;
+  asrLanguage?: string;
+  token?: string | null;
+  onStage?: (stage: string | null) => void;
+  onProgress?: (fraction: number) => void;
+}
+
+export interface AutoLyricsResult {
+  vtt: string | null;
+  warning: string | null;
+}
+
+/**
+ * Single-upload counterpart of the bulk lyrics pipeline: LRCLIB first,
+ * then ASR when enabled. Failures degrade to "no text" instead of aborting.
+ */
+export async function autoLyrics(options: AutoLyricsOptions): Promise<AutoLyricsResult> {
+  try {
+    let duration = options.durationSeconds ?? null;
+    if (options.online) {
+      options.onStage?.('Looking up lyrics online…');
+      if (!duration) duration = await probeMediaDuration(options.audio);
+      const text = await lookupOnlineLyrics({ artist: options.artist, title: options.title, duration });
+      if (text) {
+        const vtt = buildSubtitleVtt(text, duration);
+        if (vtt) return { vtt, warning: null };
+      }
+    }
+    if (options.asr && options.token) {
+      options.onStage?.('Transcribing lyrics with ASR…');
+      if (!duration) duration = await probeMediaDuration(options.audio);
+      try {
+        const result = await api.transcribe(options.token, options.audio, {
+          language: options.asrLanguage || undefined,
+          durationSeconds: duration,
+          onProgress: options.onProgress,
+        });
+        return { vtt: result.vtt, warning: null };
+      } catch (cause) {
+        return { vtt: null, warning: cause instanceof Error ? cause.message : 'Transcription failed.' };
+      }
+    }
+    return { vtt: null, warning: null };
+  } finally {
+    options.onStage?.(null);
   }
 }
